@@ -9,10 +9,10 @@ const app = readFileSync(join(web, "app.js"), "utf8");
 const admin = readFileSync(join(web, "admin.html"), "utf8");
 
 const WRITE_BUTTONS = ["admin-listeners-refresh", "admin-onair", "admin-offair",
-  "admin-sched-set", "admin-sched-clear", "admin-chat-open", "admin-chat-close",
+  "admin-sched-set", "admin-sched-clear",
   "admin-limit-set", "admin-mod-mute", "admin-mod-unmute", "admin-mod-remove"];
 
-test("all 11 admin write buttons are enabled in HTML (never look dead)", () => {
+test("all 9 admin write buttons are enabled in HTML (never look dead)", () => {
   for (const id of WRITE_BUTTONS) {
     const tag = admin.match(new RegExp(`<button[^>]*id="${id}"[^>]*>`));
     assert.ok(tag, id);
@@ -22,7 +22,7 @@ test("all 11 admin write buttons are enabled in HTML (never look dead)", () => {
 
 test("buttons stay enabled in JS; no-token click explains and focuses token", () => {
   assert.ok(!/el\.disabled = !enabled/.test(app));
-  assert.ok(!/chatOpenBtn\.disabled = !state/.test(app));
+  assert.ok(!admin.includes("admin-chat-open") && !admin.includes("admin-chat-close"), "no separate chat button");
   assert.ok(app.includes("Login with fingerprint first."));
   assert.ok(app.includes("btn.scrollIntoView"));
   assert.ok(app.includes("btn.focus()"));
@@ -31,9 +31,9 @@ test("buttons stay enabled in JS; no-token click explains and focuses token", ()
 });
 
 test("chat explains ON AIR rule; wrong token shows clear 401 message", () => {
-  assert.ok(app.includes("Chat opens only while ON AIR"));
+  assert.ok(admin.includes("Chat opens automatically with ON AIR"));
   assert.ok(app.includes("login rejected by the backend (401)"));
-  assert.ok(admin.includes("app.js?v=20261224i"));
+  assert.ok(admin.includes("app.js?v=20261224j"));
 });
 
 test("easy fingerprint login buttons present, token is collapsed fallback", () => {

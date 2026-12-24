@@ -632,7 +632,7 @@ let detachedAdminLoginButton = null; // removed from screen after login, kept on
 function adminAuthValue() { return adminSessionMemory || adminTokenMemory; }
 let adminLastState = null;
 const ADMIN_WRITE_BUTTONS = ["admin-listeners-refresh", "admin-onair", "admin-offair", "admin-sched-set",
-  "admin-sched-clear", "admin-chat-open", "admin-chat-close", "admin-limit-set",
+  "admin-sched-clear", "admin-limit-set",
   "admin-mod-mute", "admin-mod-unmute", "admin-mod-remove"];
 /* Buttons always stay clickable (Sultan 2026-12-24: disabled buttons look
    dead). Without a token a click explains and focuses the token field;
@@ -700,15 +700,11 @@ async function adminPost(path, body) {
 function renderAdminState(state) {
   adminLastState = state;
   const host = document.getElementById("admin-state");
-  const chatOpenBtn = document.getElementById("admin-chat-open");
-  const chatCloseBtn = document.getElementById("admin-chat-close");
   const chatNote = document.getElementById("admin-chat-note");
   const lib = document.getElementById("admin-library-status");
   if (!state) {
     if (host) host.innerHTML = '<div class="empty">Backend unreachable — state unknown. Radio is treated as OFF AIR and chat closed until the backend answers. Nothing is faked.</div>';
-    if (chatOpenBtn) chatOpenBtn.disabled = false;
-    if (chatCloseBtn) chatCloseBtn.disabled = false;
-    if (chatNote) chatNote.textContent = "Backend unreachable — chat cannot be opened.";
+    if (chatNote) chatNote.textContent = "Backend unreachable — chat state unknown, treated as closed.";
     if (lib) lib.textContent = "Library status unknown — backend unreachable.";
     return;
   }
@@ -743,11 +739,9 @@ function renderAdminState(state) {
     });
     host.appendChild(grid);
   }
-  if (chatOpenBtn) chatOpenBtn.disabled = false;
-  if (chatCloseBtn) chatCloseBtn.disabled = false;
-  if (chatNote) chatNote.textContent = !state.onAir
-    ? "Chat is closed because radio is OFF AIR. Chat can never open while off air — go ON AIR first."
-    : state.chatOpen ? "Chat is open now." : "Radio is ON AIR, chat is closed. You can open chat.";
+  if (chatNote) chatNote.textContent = state.onAir
+    ? "Chat is open now. It closes automatically with OFF AIR."
+    : "Chat is closed because radio is OFF AIR. It opens automatically with ON AIR.";
   const limit = document.getElementById("admin-limit");
   if (limit && document.activeElement !== limit) limit.value = state.maxListeners;
   if (lib) lib.textContent = books + " book(s) in the backend catalogue. Drive catalogue link: "
@@ -1041,19 +1035,6 @@ function initAdmin() {
     adminAction("Announce schedule", () => adminPost("/admin/schedule", { schedule }));
   });
   on("admin-sched-clear", () => { if (!requireAdminToken()) return; adminAction("Clear schedule", () => adminPost("/admin/schedule", { schedule: null })); });
-  on("admin-chat-open", () => {
-    if (!adminLastState || !adminLastState.onAir)
-      return adminResult("Chat opens only while ON AIR. Go ON AIR first — chat can never open while OFF AIR. Nothing was sent.");
-    if (adminLastState.chatOpen) return adminResult("Chat is already open.");
-    if (!requireAdminToken()) return;
-    adminAction("Open chat", () => adminPost("/admin/chat", { open: true }));
-  });
-  on("admin-chat-close", () => {
-    if (!adminLastState || !adminLastState.chatOpen)
-      return adminResult("Chat is already closed. Chat opens only while ON AIR. Nothing was sent.");
-    if (!requireAdminToken()) return;
-    adminAction("Close chat", () => adminPost("/admin/chat", { open: false }));
-  });
   on("admin-limit-set", () => {
     if (!requireAdminToken()) return;
     const n = Number(adminVal("admin-limit"));
