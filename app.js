@@ -148,7 +148,7 @@ async function renderEpisodes() {
   published.forEach(e => grid.appendChild(episodeCard(e)));
   host.appendChild(grid);
 }
-function playAudio(src, title) {
+function playAudio(src, title, opts) {
   const audio = document.getElementById("audio");
   const now = document.getElementById("now-title");
   const state = document.getElementById("now-state");
@@ -159,6 +159,15 @@ function playAudio(src, title) {
   now.textContent = title;
   state.textContent = "Loading…";
   toggle.disabled = false;
+  if (opts && opts.startAt > 0) {
+    audio.addEventListener("loadedmetadata", function seekOnce() {
+      audio.removeEventListener("loadedmetadata", seekOnce);
+      if (audio.duration && opts.startAt < audio.duration - 5) audio.currentTime = opts.startAt;
+    });
+  }
+  if (opts && opts.onTime) {
+    audio.ontimeupdate = () => { if (currentId === title) opts.onTime(audio.currentTime); };
+  } else audio.ontimeupdate = null;
   audio.play().then(() => { state.textContent = "Playing"; toggle.textContent = "Pause"; })
     .catch(() => { state.textContent = "Audio failed to start"; toggle.textContent = "Play"; });
 }
@@ -342,12 +351,170 @@ async function renderLive() {
   }
 }
 
+
+/* Library: Kamran's audio books + PDF books archive. Display only — the
+   catalogue is operated from the backend (core/backend-operations.md);
+   library.json here is the bootstrap/fallback copy of the backend-served
+   catalogue. A book shows only when published with licence basis + proof
+   on record (same gate as core/validate_library.py); audio means
+   Kamran's real voice. Reading/listening progress is device-local only:
+   nothing about what you read or hear is sent to any server. */
+const LIB_KEY = "radio96.library.v1";
+let books = [];
+let libraryFilter = "all";
+function libraryProgress() {
+  try { return JSON.parse(localStorage.getItem(LIB_KEY) || "{}"); }
+  catch { return {}; }
+}
+function saveLibraryProgress(bookId, patch) {
+  const all = libraryProgress();
+  all[bookId] = Object.assign({}, all[bookId], patch, { updatedAt: new Date().toISOString() });
+  localStorage.setItem(LIB_KEY, JSON.stringify(all));
+}
+function isPublishedBook(b) {
+  const chapters = Array.isArray(b.audioChapters) ? b.audioChapters : [];
+  const hasPdf = typeof b.pdfUrl === "string" && b.pdfUrl.startsWith("https://");
+  const hasAudio = chapters.length > 0 && b.voiceType === "real"
+    && chapters.every(c => c && typeof c.audioUrl === "string" && c.audioUrl.startsWith("https://"));
+  return b.status === "published" && b.licence && b.licence.basis && b.licence.proof
+    && (hasPdf || hasAudio);
+}
+function fmtDuration(sec) {
+  if (!sec) return "";
+  const m = Math.round(sec / 60);
+  return m >= 60 ? Math.floor(m / 60) + "h " + (m % 60) + "m" : m + " min";
+}
+function bookCard(b) {
+  const chapters = Array.isArray(b.audioChapters) ? b.audioChapters : [];
+  const progress = libraryProgress()[b.id] || {};
+  const card = document.createElement("article");
+  card.className = "card station";
+  if (typeof b.coverUrl === "string" && b.coverUrl.startsWith("https://")) {
+    const img = document.createElement("img");
+    img.className = "book-cover"; img.src = b.coverUrl; img.alt = b.title + " cover"; img.loading = "lazy";
+    card.appendChild(img);
+  }
+  const h = document.createElement("h3"); h.textContent = b.title; card.appendChild(h);
+  const meta = document.createElement("p"); meta.className = "meta";
+  const totalSec = chapters.reduce((sum, c) => sum + (c.durationSec || 0), 0);
+  meta.textContent = [b.author, b.language,
+    chapters.length ? chapters.length + " audio chapter" + (chapters.length > 1 ? "s" : "") : "",
+    totalSec ? fmtDuration(totalSec) : "",
+    b.pdfUrl ? "PDF" : ""].filter(Boolean).join(" · ");
+  card.appendChild(meta);
+  if (b.description) { const d = document.createElement("p"); d.textContent = b.description; card.appendChild(d); }
+  const tag = document.createElement("span"); tag.className = "tag";
+  tag.textContent = b.licence.basis === "kamran-own" ? "Kamran's own book" : "Licensed";
+  card.appendChild(tag);
+  if (progress.chapterIndex != null || progress.pdfOpenedAt) {
+    const note = document.createElement("p"); note.className = "progress-note";
+    const bits = [];
+    if (progress.pdfOpenedAt) bits.push("Reading started on this device");
+    if (progress.chapterIndex != null && chapters[progress.chapterIndex]) {
+      bits.push("Listening: " + chapters[progress.chapterIndex].title
+        + (progress.positionSec > 30 ? " at " + fmtDuration(progress.positionSec) : ""));
+    }
+    note.textContent = bits.join(" · ");
+    card.appendChild(note);
+  }
+  const row = document.createElement("div"); row.className = "row";
+  if (b.pdfUrl) {
+    const read = document.createElement("a");
+    read.className = "btn"; read.href = b.pdfUrl; read.target = "_blank"; read.rel = "noopener";
+    read.textContent = progress.pdfOpenedAt ? "Continue reading (PDF)" : "Read PDF";
+    read.addEventListener("click", () => saveLibraryProgress(b.id, { pdfOpenedAt: new Date().toISOString() }));
+    row.appendChild(read);
+  }
+  if (chapters.length) {
+    const listen = document.createElement("button");
+    listen.className = "btn"; listen.type = "button";
+    const resumeIdx = Math.min(progress.chapterIndex || 0, chapters.length - 1);
+    listen.textContent = progress.chapterIndex != null ? "Continue listening" : "Listen";
+    listen.addEventListener("click", () => playChapter(b, resumeIdx));
+    row.appendChild(listen);
+  }
+  card.appendChild(row);
+  if (chapters.length > 1) {
+    const list = document.createElement("div"); list.className = "chapter-list";
+    chapters.forEach((c, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "btn btn-ghost"; btn.type = "button";
+      btn.textContent = "▶ " + c.title + (c.durationSec ? " · " + fmtDuration(c.durationSec) : "");
+      btn.addEventListener("click", () => playChapter(b, idx));
+      list.appendChild(btn);
+    });
+    card.appendChild(list);
+  }
+  return card;
+}
+function playChapter(book, idx) {
+  const chapter = book.audioChapters[idx];
+  if (!chapter) return;
+  const progress = libraryProgress()[book.id] || {};
+  const startAt = progress.chapterIndex === idx ? (progress.positionSec || 0) : 0;
+  saveLibraryProgress(book.id, { chapterIndex: idx, positionSec: startAt });
+  let lastSaved = 0;
+  playAudio(chapter.audioUrl, book.title + " — " + chapter.title, {
+    startAt,
+    onTime: sec => {
+      if (Math.abs(sec - lastSaved) >= 10) {
+        lastSaved = sec;
+        saveLibraryProgress(book.id, { chapterIndex: idx, positionSec: Math.floor(sec) });
+      }
+    },
+  });
+}
+function renderBooks() {
+  const host = document.getElementById("book-list");
+  if (!host) return;
+  const q = (document.getElementById("library-search")?.value || "").trim().toLowerCase();
+  let list = books.filter(isPublishedBook);
+  if (libraryFilter === "audio") list = list.filter(b => (b.audioChapters || []).length > 0);
+  if (libraryFilter === "pdf") list = list.filter(b => b.pdfUrl);
+  if (q) list = list.filter(b => [b.title, b.author, b.language].join(" ").toLowerCase().includes(q));
+  host.innerHTML = "";
+  if (!list.length) {
+    const empty = document.createElement("div"); empty.className = "empty";
+    empty.textContent = books.filter(isPublishedBook).length
+      ? "No books match. Try another search or filter."
+      : "The library is empty for now. Kamran's audio books and PDF books will appear here once each book's licence or consent is recorded — nothing is listed before it is cleared.";
+    host.appendChild(empty); return;
+  }
+  const grid = document.createElement("div"); grid.className = "grid";
+  list.forEach(b => grid.appendChild(bookCard(b)));
+  host.appendChild(grid);
+}
+async function renderLibrary() {
+  const host = document.getElementById("book-list");
+  if (!host) return;
+  document.querySelectorAll(".filter-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      libraryFilter = btn.dataset.filter;
+      document.querySelectorAll(".filter-btn").forEach(x =>
+        x.setAttribute("aria-pressed", x === btn ? "true" : "false"));
+      renderBooks();
+    });
+  });
+  const search = document.getElementById("library-search");
+  if (search) search.addEventListener("input", renderBooks);
+  try {
+    const res = await fetch("library.json", { cache: "no-store" });
+    if (!res.ok) throw new Error("library load failed");
+    books = (await res.json()).books || [];
+  } catch {
+    host.innerHTML = '<div class="empty">The library catalogue could not be loaded. Nothing is faked in its place.</div>';
+    return;
+  }
+  renderBooks();
+}
+
 async function init() {
   wirePlayer();
   const search = document.getElementById("search");
   if (search) search.addEventListener("input", renderList);
   renderEpisodes();
   renderLive();
+  renderLibrary();
   if (!document.getElementById("station-list")) return;
   try {
     const res = await fetch("stations.json", { cache: "no-store" });

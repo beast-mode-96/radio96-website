@@ -10,13 +10,24 @@
 <body data-page="live">
 <header class="nav"><div class="nav-in">
 <a class="brand" href="index.html">Radio<span>96</span></a>
-<nav class="nav-links"><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html" aria-current="page">Live</a><a href="favourites.html">Favourites</a><a href="about.html">Legal audio</a></nav>
+<nav class="nav-links"><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html" aria-current="page">Live</a><a href="library.html">Library</a><a href="favourites.html">Favourites</a><a href="about.html">Legal audio</a></nav>
 </div></header>
 <main class="wrap">
 <section>
 <h2>Kamran Live</h2>
 <p class="sub">Muhammad Kamran runs his Urdu podcast live online himself, in his own real voice. No songs, no cloned voice. This page shows ON AIR only when a real live stream is running — never a fake live state.</p>
 <div id="live-state"><div class="empty">OFF AIR — checking the live schedule…</div></div>
+<!-- Caster.fm Free embed player (station: https://radio96.ismyradio.com/). This is the
+     one allowed external script on the site; it shows the station offline
+     honestly while Kamran is off air. Our own OFF AIR/ON AIR gate above and
+     the chat-closed state below stay in charge — the widget never fakes a
+     live state, and chat opens only when the backend says radio is live. -->
+<div class="card station">
+<span class="tag tag-off">Station player</span>
+<div data-type="newStreamPlayer" data-publicToken="2d26a7c2-4c9f-4c61-bd9c-8f47aa30a6c8" data-theme="dark" data-color="f5a623" data-channelId="b8c39d2e-6b0e-4f83-a7b4-f1e92c48d3a5" data-rendered="false" class="cstrEmbed"><a href="https://www.caster.fm">Shoutcast Hosting</a> <a href="https://www.caster.fm">Stream Hosting</a> <a href="https://www.caster.fm">Radio Server Hosting</a></div>
+<script src="https://cdn.cloud.caster.fm/widgets/embed.js"></script>
+<p class="meta">Player by Caster.fm (free plan). While Kamran is off air it shows offline. Station page: <a href="https://radio96.ismyradio.com/">radio96.ismyradio.com</a></p>
+</div>
 </section>
 <section>
 <h2>Live chat</h2>
@@ -39,7 +50,7 @@
 </main>
 <footer><div class="wrap foot">
 <span>Radio96 — legal audio only, protected by 96.</span>
-<nav><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html">Live</a><a href="favourites.html">Favourites</a><a href="about.html">Legal audio</a></nav>
+<nav><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html">Live</a><a href="library.html">Library</a><a href="favourites.html">Favourites</a><a href="about.html">Legal audio</a></nav>
 </div></footer>
 <div class="player"><div class="player-in">
 <div class="now"><b id="now-title">Nothing playing</b><small id="now-state">Pick a licensed station or episode to listen</small></div>

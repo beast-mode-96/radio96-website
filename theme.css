@@ -63,3 +63,9 @@ footer{border-top:1px solid var(--border);color:var(--muted);padding:28px 0;font
 .chat-msg{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:8px 12px}
 .chat-msg b{color:var(--accent2)}
 .chat-msg button{margin-left:10px}
+.filter-row{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 20px}
+.filter-btn[aria-pressed="true"]{background:var(--accent);color:#141414;border-color:var(--accent)}
+.book-cover{width:100%;max-height:220px;object-fit:cover;border-radius:10px;border:1px solid var(--border)}
+.chapter-list{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.chapter-list .btn{text-align:left}
+.progress-note{color:var(--accent2);font-size:14px}
