@@ -180,16 +180,20 @@ function playAudio(src, title, opts) {
    falls back to the cached library.json — never a fake live state. */
 const BACKEND_URL = "https://radio96-backend.sultanramzanrana.workers.dev";
 const BACKEND_POLL_MS = 30000;
-async function fetchBackendState() {
+async function fetchJsonTimeout(url, ms = 8000, opts = {}) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 8000);
+  const timer = setTimeout(() => ctrl.abort(), ms);
   try {
-    const res = await fetch(BACKEND_URL + "/state", { cache: "no-store", signal: ctrl.signal });
-    if (!res.ok) throw new Error("backend state failed");
-    const data = await res.json();
-    if (!data || data.ok !== true) throw new Error("backend state invalid");
-    return data;
+    const res = await fetch(url, { cache: "no-store", signal: ctrl.signal, ...opts });
+    const data = await res.json().catch(() => null);
+    return { res, data };
   } finally { clearTimeout(timer); }
+}
+async function fetchBackendState() {
+  const { res, data } = await fetchJsonTimeout(BACKEND_URL + "/state");
+  if (!res.ok) throw new Error("backend state failed");
+  if (!data || data.ok !== true) throw new Error("backend state invalid");
+  return data;
 }
 function pollBackend(fn) {
   fn();
@@ -578,11 +582,14 @@ async function renderLibrary() {
       applyBooks(list, "Catalogue served by the Radio96 backend.");
     } catch {
       try {
-        const res = await fetch("library.json", { cache: "no-store" });
-        if (!res.ok) throw new Error("library load failed");
-        applyBooks((await res.json()).books || [],
+        const { res, data } = await fetchJsonTimeout("library.json");
+        if (!res.ok || !data) throw new Error("library load failed");
+        applyBooks(data.books || [],
           "Backend unreachable — showing the cached catalogue. Nothing is faked in its place.");
       } catch {
+        // Source note must always resolve — never hang on "Loading…".
+        if (sourceEl) sourceEl.textContent =
+          "Backend unreachable and the cached catalogue could not be loaded. Nothing is faked in its place.";
         if (lastKey === null) {
           host.innerHTML = '<div class="empty">The library catalogue could not be loaded. Nothing is faked in its place.</div>';
         }
@@ -591,6 +598,206 @@ async function renderLibrary() {
   });
 }
 
+/* Backend admin (admin.html, operator only, not linked in public nav).
+   Host token lives in page memory only: never localStorage/sessionStorage,
+   never sent anywhere except the backend Authorization header. Host and
+   voice are fixed in code — Muhammad Kamran, real voice; a clone payload
+   cannot be built from this page. Fail-closed: backend unreachable means
+   state unknown, chat stays closed, actions report the error plainly. */
+let adminTokenMemory = "";
+let adminLastState = null;
+function adminWallToIso(value, timezone) {
+  if (!value) return "";
+  // Pakistan has no daylight saving: Asia/Karachi is always UTC+05:00.
+  if (timezone === "Asia/Karachi") return value.length === 16 ? value + ":00+05:00" : value + "+05:00";
+  const d = new Date(value);
+  return isNaN(d) ? "" : d.toISOString();
+}
+function buildAdminOnAirPayload(v) {
+  const payload = {
+    host: "Muhammad Kamran",
+    voiceType: "real",
+    stationPage: (v.stationPage || "").trim(),
+    schedule: {
+      title: (v.title || "").trim(),
+      startsAt: adminWallToIso(v.startsAt, v.timezone),
+      endsAt: adminWallToIso(v.endsAt, v.timezone),
+      timezone: (v.timezone || "Asia/Karachi").trim(),
+    },
+    consent: { date: v.consentDate || "", scope: (v.consentScope || "").trim() },
+  };
+  if ((v.streamUrl || "").trim()) payload.streamUrl = v.streamUrl.trim();
+  return payload;
+}
+function validateAdminLimit(n) {
+  return Number.isInteger(n) && n >= 1 && n <= 399 ? "" : "Listener limit must be a whole number from 1 to 399.";
+}
+function adminResult(text) {
+  const el = document.getElementById("admin-result");
+  if (el) el.textContent = text;
+}
+async function adminPost(path, body) {
+  if (!adminTokenMemory) throw new Error("Enter the host token first. Nothing was sent.");
+  const { res, data } = await fetchJsonTimeout(BACKEND_URL + path, 8000, {
+    method: "POST",
+    headers: { "authorization": "Bearer " + adminTokenMemory, "content-type": "application/json" },
+    body: JSON.stringify(body || {}),
+  });
+  if (!res.ok || !data || data.ok !== true) {
+    const detail = data && Array.isArray(data.errors) ? data.errors.join("; ")
+      : data && data.error ? data.error : "backend returned " + res.status;
+    throw new Error(detail);
+  }
+  return data;
+}
+function renderAdminState(state) {
+  adminLastState = state;
+  const host = document.getElementById("admin-state");
+  const chatOpenBtn = document.getElementById("admin-chat-open");
+  const chatCloseBtn = document.getElementById("admin-chat-close");
+  const chatNote = document.getElementById("admin-chat-note");
+  const lib = document.getElementById("admin-library-status");
+  if (!state) {
+    if (host) host.innerHTML = '<div class="empty">Backend unreachable — state unknown. Radio is treated as OFF AIR and chat closed until the backend answers. Nothing is faked.</div>';
+    if (chatOpenBtn) chatOpenBtn.disabled = true;
+    if (chatCloseBtn) chatCloseBtn.disabled = true;
+    if (chatNote) chatNote.textContent = "Backend unreachable — chat cannot be opened.";
+    if (lib) lib.textContent = "Library status unknown — backend unreachable.";
+    return;
+  }
+  const books = state.library && Array.isArray(state.library.books) ? state.library.books.length : 0;
+  const sched = state.schedule
+    ? (state.schedule.title || "Kamran Live") + " · " + fmtWhen(state.schedule.startsAt) + " – " + fmtWhen(state.schedule.endsAt) + " (" + (state.schedule.timezone || "") + ")"
+    : "No schedule announced";
+  if (host) {
+    host.innerHTML = "";
+    const grid = document.createElement("div"); grid.className = "state-grid";
+    const cells = [
+      ["Radio", state.onAir ? "● ON AIR" : "OFF AIR"],
+      ["Chat", state.chatOpen ? "Open" : "Closed"],
+      ["Listeners in chat", String(state.listenersInChat ?? 0) + " / " + state.maxListeners],
+      ["Listener limit", String(state.maxListeners)],
+      ["Schedule", sched],
+      ["Library books", String(books)],
+    ];
+    cells.forEach(([label, value]) => {
+      const c = document.createElement("div"); c.className = "card";
+      const sp = document.createElement("span"); sp.textContent = label;
+      const b = document.createElement("b"); b.textContent = value;
+      c.appendChild(sp); c.appendChild(b); grid.appendChild(c);
+    });
+    host.appendChild(grid);
+  }
+  if (chatOpenBtn) chatOpenBtn.disabled = !state.onAir || !!state.chatOpen;
+  if (chatCloseBtn) chatCloseBtn.disabled = !state.chatOpen;
+  if (chatNote) chatNote.textContent = !state.onAir
+    ? "Chat is closed because radio is OFF AIR. Chat can never open while off air — go ON AIR first."
+    : state.chatOpen ? "Chat is open now." : "Radio is ON AIR, chat is closed. You can open chat.";
+  const limit = document.getElementById("admin-limit");
+  if (limit && document.activeElement !== limit) limit.value = state.maxListeners;
+  if (lib) lib.textContent = books + " book(s) in the backend catalogue. Drive catalogue link: "
+    + (books ? "books are being served by the backend." : "pending — Kamran's shared Drive folder is not linked yet, so the library honestly shows 0 books.");
+}
+async function refreshAdminState() {
+  try {
+    const state = await fetchBackendState();
+    renderAdminState(state);
+    return state;
+  } catch {
+    renderAdminState(null);
+    return null;
+  }
+}
+function adminVal(id) { const el = document.getElementById(id); return el ? el.value : ""; }
+async function adminAction(label, fn) {
+  try {
+    const data = await fn();
+    if (data && typeof data.onAir === "boolean") renderAdminState(data);
+    else await refreshAdminState();
+    adminResult(label + " — done. Backend confirmed.");
+  } catch (e) {
+    adminResult(label + " — failed: " + (e && e.message ? e.message : "backend unreachable") + ". Nothing was faked.");
+    await refreshAdminState();
+  }
+}
+function initAdmin() {
+  if (!document.getElementById("admin-root")) return;
+  const tokenInput = document.getElementById("admin-token");
+  if (tokenInput) tokenInput.addEventListener("input", () => { adminTokenMemory = tokenInput.value; });
+  const clear = document.getElementById("admin-token-clear");
+  if (clear) clear.addEventListener("click", () => {
+    adminTokenMemory = ""; if (tokenInput) tokenInput.value = "";
+    adminResult("Host token cleared from this page's memory.");
+  });
+  const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener("click", fn); };
+  on("admin-refresh", async () => {
+    const state = await refreshAdminState();
+    adminResult(state ? "State refreshed from the backend." : "Backend unreachable — state unknown, treated as OFF AIR, chat closed.");
+  });
+  on("admin-onair", () => {
+    const consentOk = document.getElementById("admin-consent")?.checked;
+    const payload = buildAdminOnAirPayload({
+      title: adminVal("admin-title"), startsAt: adminVal("admin-start"), endsAt: adminVal("admin-end"),
+      timezone: adminVal("admin-timezone") || "Asia/Karachi", stationPage: adminVal("admin-station"),
+      streamUrl: adminVal("admin-stream"), consentDate: adminVal("admin-consent-date"),
+      consentScope: adminVal("admin-consent-scope"),
+    });
+    if (!payload.schedule.title) return adminResult("Go ON AIR — failed: enter a show title first.");
+    if (!payload.schedule.startsAt || !payload.schedule.endsAt || !(new Date(payload.schedule.startsAt) < new Date(payload.schedule.endsAt)))
+      return adminResult("Go ON AIR — failed: start must be before end.");
+    if (!payload.stationPage.startsWith("https://") && !(payload.streamUrl || "").startsWith("https://"))
+      return adminResult("Go ON AIR — failed: an HTTPS station page or stream URL is required.");
+    if (!consentOk || !payload.consent.date || !/radio96/i.test(payload.consent.scope))
+      return adminResult("Go ON AIR — failed: Kamran's per-show consent (tick, date, scope naming Radio96) is required.");
+    if (!window.confirm("Go ON AIR now? Kamran live, real voice, chat opens with the show.")) return;
+    adminAction("Go ON AIR", () => adminPost("/admin/on-air", payload));
+  });
+  on("admin-offair", () => {
+    if (!window.confirm("Go OFF AIR now? Chat closes with the radio.")) return;
+    adminAction("Go OFF AIR", () => adminPost("/admin/off-air", {}));
+  });
+  on("admin-sched-set", () => {
+    const timezone = adminVal("admin-sched-timezone") || "Asia/Karachi";
+    const schedule = {
+      title: adminVal("admin-sched-title").trim(),
+      startsAt: adminWallToIso(adminVal("admin-sched-start"), timezone),
+      endsAt: adminWallToIso(adminVal("admin-sched-end"), timezone),
+      timezone,
+    };
+    if (!schedule.startsAt || !schedule.endsAt || !(new Date(schedule.startsAt) < new Date(schedule.endsAt)))
+      return adminResult("Announce schedule — failed: start must be before end.");
+    adminAction("Announce schedule", () => adminPost("/admin/schedule", { schedule }));
+  });
+  on("admin-sched-clear", () => adminAction("Clear schedule", () => adminPost("/admin/schedule", { schedule: null })));
+  on("admin-chat-open", () => {
+    if (!adminLastState || !adminLastState.onAir)
+      return adminResult("Open chat — failed: chat can never open while OFF AIR.");
+    adminAction("Open chat", () => adminPost("/admin/chat", { open: true }));
+  });
+  on("admin-chat-close", () => adminAction("Close chat", () => adminPost("/admin/chat", { open: false })));
+  on("admin-limit-set", () => {
+    const n = Number(adminVal("admin-limit"));
+    const err = validateAdminLimit(n);
+    if (err) return adminResult("Set listener limit — failed: " + err);
+    adminAction("Set listener limit", () => adminPost("/admin/max-listeners", { maxListeners: n }));
+  });
+  const moderate = (type, label) => () => {
+    const name = adminVal("admin-mod-name").trim();
+    if (!name) return adminResult(label + " — failed: enter the listener's display name first.");
+    adminAction(label + " " + name, () => adminPost("/room/moderate", { type, name }));
+  };
+  on("admin-mod-mute", moderate("mute", "Mute"));
+  on("admin-mod-unmute", moderate("unmute", "Unmute"));
+  on("admin-mod-remove", moderate("ban", "Remove"));
+  refreshAdminState().then(state => adminResult(state
+    ? "Backend connected. Enter the host token, then operate from here."
+    : "Backend unreachable — state unknown, treated as OFF AIR, chat closed."));
+}
+if (typeof window !== "undefined") {
+  window.Radio96Admin = { buildAdminOnAirPayload, validateAdminLimit, adminWallToIso, renderAdminState };
+}
+
+
 async function init() {
   wirePlayer();
   const search = document.getElementById("search");
@@ -598,6 +805,7 @@ async function init() {
   renderEpisodes();
   renderLive();
   renderLibrary();
+  initAdmin();
   if (!document.getElementById("station-list")) return;
   try {
     const res = await fetch("stations.json", { cache: "no-store" });

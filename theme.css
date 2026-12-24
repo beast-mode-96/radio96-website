@@ -69,3 +69,15 @@ footer{border-top:1px solid var(--border);color:var(--muted);padding:28px 0;font
 .chapter-list{display:flex;flex-direction:column;gap:8px;margin-top:4px}
 .chapter-list .btn{text-align:left}
 .progress-note{color:var(--accent2);font-size:14px}
+
+.admin-card{display:flex;flex-direction:column;gap:10px}
+.admin-label{font-weight:700;font-size:15px}
+.admin-input{width:100%;padding:13px 14px;border-radius:10px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font-size:16px}
+.admin-input[readonly]{color:var(--muted)}
+.admin-check{display:flex;gap:10px;align-items:flex-start;color:var(--text);font-size:16px}
+.admin-check input{width:22px;height:22px;flex:none}
+.state-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.state-grid .card{padding:16px}
+.state-grid b{display:block;font-size:20px;margin-top:4px}
+.state-grid span{color:var(--muted);font-size:14px}
+#admin-result{color:var(--accent2);font-size:16px}
