@@ -33,7 +33,7 @@ test("buttons stay enabled in JS; no-token click explains and focuses token", ()
 test("chat explains ON AIR rule; wrong token shows clear 401 message", () => {
   assert.ok(admin.includes("Chat opens automatically with ON AIR"));
   assert.ok(app.includes("login rejected by the backend (401)"));
-  assert.ok(admin.includes("app.js?v=20261224j"));
+  assert.ok(admin.includes("app.js?v=20261224k"));
 });
 
 test("easy fingerprint login buttons present, token is collapsed fallback", () => {
@@ -102,4 +102,17 @@ test("one-time registration: Register gone when registered, Login gone after log
   const logoutAt = admin.indexOf('id="admin-logout"');
   assert.ok(settingsAt > -1 && logoutAt > settingsAt, "logout inside Settings");
   assert.ok(admin.includes('id="admin-auth-row"'));
+});
+
+test("own broadcaster: mic in one-button flow, no BUTT/Caster, limit 399 kept", () => {
+  const live = readFileSync(join(web, "live.html"), "utf8");
+  assert.ok(admin.includes('id="admin-mic-status"'));
+  assert.ok(app.includes("navigator.mediaDevices.getUserMedia"));
+  assert.ok(app.includes("/admin/broadcast/ticket"));
+  assert.ok(app.includes("startShow(oneButtonOnAirPayload())"));
+  assert.ok(app.includes("stopShow"));
+  assert.ok(live.includes('id="listen-btn"'));
+  assert.ok(!live.includes("caster.fm/widgets"), "Caster widget must be gone");
+  assert.ok(admin.includes("admin-limit-set"), "listener-limit control kept");
+  assert.ok(live.includes("Listener limit 399"));
 });

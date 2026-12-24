@@ -288,7 +288,7 @@ function openChat(state) {
   const limit = Number(state.maxListeners) || 399;
   const inChat = Number(state.listenersInChat) || 0;
   if (!chatSocket && inChat >= limit) {
-    setChatClosed("The live room is full right now (" + limit + " listeners). Please try again shortly — listening on the station player above still works.");
+    setChatClosed("The live room is full right now (" + limit + " listeners). Please try again shortly — listening on the Radio96 player above still works.");
     tag.textContent = "Room full";
     return;
   }
@@ -332,6 +332,126 @@ function openChat(state) {
     }
   });
 }
+
+/* Own live player (Sultan 2026-12-24: "Apna hi broadcastor bna do").
+   Kamran's voice arrives as short standalone audio segments over a
+   WebSocket relay; nothing is stored on the server. This player queues
+   segments and plays them in order (about 2-4 seconds behind live).
+   Late joiners start at the next segment. If the queue grows (slow
+   device), old segments are dropped so playback stays near live. */
+let listenWs = null;
+let listenWanted = false;
+let listenQueue = [];
+let listenPlaying = false;
+let listenMime = "";
+let listenOnAir = false;
+function listenStatus(text) {
+  const el = document.getElementById("listen-status");
+  if (el) el.textContent = text;
+}
+function listenTag(text, live) {
+  const el = document.getElementById("listen-tag");
+  if (el) { el.textContent = text; el.className = live ? "tag tag-live" : "tag tag-off"; }
+}
+function listenButton() {
+  const btn = document.getElementById("listen-btn");
+  if (!btn) return;
+  btn.disabled = false;
+  btn.textContent = listenWanted ? "Stop listening" : (listenOnAir ? "Listen live" : "Listen (off air)");
+}
+function playNextSegment() {
+  const audio = document.getElementById("listen-audio");
+  if (!audio || listenPlaying) return;
+  while (listenQueue.length > 3) { const old = listenQueue.shift(); URL.revokeObjectURL(old); }
+  const url = listenQueue.shift();
+  if (!url) return;
+  listenPlaying = true;
+  audio.src = url;
+  audio.play().then(() => {
+    listenStatus("Listening live — Kamran's voice, about a few seconds behind real time.");
+  }).catch(() => {
+    listenPlaying = false;
+    listenStatus("Tap Listen live again — your browser blocked sound from starting by itself.");
+    listenWanted = false; listenButton();
+  });
+  audio.onended = () => { URL.revokeObjectURL(url); listenPlaying = false; playNextSegment(); };
+  audio.onerror = () => { URL.revokeObjectURL(url); listenPlaying = false; playNextSegment(); };
+}
+function stopListening(message) {
+  listenWanted = false;
+  if (listenWs) { const ws = listenWs; listenWs = null; try { ws.close(); } catch { /* closed */ } }
+  listenQueue.forEach(u => URL.revokeObjectURL(u));
+  listenQueue = [];
+  const audio = document.getElementById("listen-audio");
+  if (audio) { try { audio.pause(); audio.removeAttribute("src"); } catch { /* ignore */ } }
+  listenPlaying = false;
+  if (message) listenStatus(message);
+  listenButton();
+}
+function startListening() {
+  if (!listenOnAir) {
+    listenStatus("Kamran is off air right now. This player starts when he goes ON AIR — nothing is faked.");
+    return;
+  }
+  listenWanted = true;
+  listenButton();
+  listenStatus("Connecting to the live voice…");
+  let ws;
+  try { ws = new WebSocket(BACKEND_URL.replace("https://", "wss://") + "/listen"); }
+  catch { stopListening("Live voice is unavailable right now. Please try again shortly."); return; }
+  listenWs = ws;
+  ws.binaryType = "arraybuffer";
+  ws.addEventListener("message", ev => {
+    if (typeof ev.data === "string") {
+      let m = null;
+      try { m = JSON.parse(ev.data); } catch { return; }
+      if (!m) return;
+      if (m.type === "live" && m.mime) {
+        listenMime = m.mime;
+        const audio = document.getElementById("listen-audio");
+        if (audio && audio.canPlayType(m.mime.split(";")[0]) === "") {
+          listenStatus("This browser cannot play the live voice format (" + m.mime.split(";")[0] + "). Please open this page in Chrome.");
+        } else {
+          listenStatus("Connected — Kamran's voice starts in a few seconds.");
+        }
+      } else if (m.type === "waiting") {
+        listenStatus("Kamran is ON AIR, waiting for his microphone voice to connect…");
+      } else if (m.type === "ended") {
+        stopListening("Kamran's voice stream ended. If he is still ON AIR it will reconnect — tap Listen live again.");
+      }
+      return;
+    }
+    if (!listenWanted) return;
+    const blob = new Blob([ev.data], { type: listenMime || "audio/webm" });
+    listenQueue.push(URL.createObjectURL(blob));
+    playNextSegment();
+  });
+  ws.addEventListener("close", () => {
+    if (listenWs === ws) listenWs = null;
+    if (listenWanted) stopListening("Live voice connection closed. If Kamran is still live, tap Listen live again.");
+  });
+}
+function syncListenPlayer(state, onAir) {
+  listenOnAir = !!onAir;
+  const voiceLive = !!(state && state.broadcast && state.broadcast.live);
+  listenTag(onAir ? (voiceLive ? "● LIVE VOICE" : "● ON AIR") : "OFF AIR", onAir);
+  if (!onAir && listenWanted) {
+    stopListening("Kamran is off air. The live voice and chat open again when he goes ON AIR.");
+  } else if (!listenWanted) {
+    listenStatus(onAir
+      ? (voiceLive ? "Kamran's microphone is live. Tap Listen live to hear him." : "Kamran is ON AIR. His microphone voice is connecting…")
+      : "Kamran is off air right now. Tap Listen live when he goes ON AIR.");
+  }
+  listenButton();
+}
+function wireListenPlayer() {
+  const btn = document.getElementById("listen-btn");
+  if (!btn || btn.dataset.wired) return;
+  btn.dataset.wired = "1";
+  btn.addEventListener("click", () => { listenWanted ? stopListening("Stopped. Tap Listen live to hear Kamran again.") : startListening(); });
+  listenButton();
+}
+
 function renderLiveState(state, reachable) {
   const stateHost = document.getElementById("live-state");
   const schedHost = document.getElementById("live-schedule");
@@ -346,6 +466,8 @@ function renderLiveState(state, reachable) {
       ? inChat + " in chat now · listener limit " + limit
       : "Listener limit " + limit + " · live count unavailable while the backend is unreachable";
   }
+  wireListenPlayer();
+  syncListenPlayer(reachable ? state : null, onAir);
   if (reachable && state.chatOpen && onAir) openChat(state);
   else setChatClosed(!reachable
     ? "Chat is closed — the backend is unreachable right now, so nothing is shown as live."
@@ -374,7 +496,7 @@ function renderLiveState(state, reachable) {
         row.appendChild(play);
       } else {
         const note = document.createElement("p"); note.className = "meta";
-        note.textContent = "Listen on the station player below.";
+        note.textContent = "Tap Listen live on the Radio96 player below.";
         row.appendChild(note);
       }
       card.appendChild(row);
@@ -712,7 +834,10 @@ function renderAdminState(state) {
   const mainListeners = document.getElementById("admin-main-listeners");
   const toggleBtn = document.getElementById("admin-toggle");
   if (mainStatus) mainStatus.textContent = state.onAir ? "● ON AIR — Kamran is live" : "OFF AIR — radio is off";
-  if (mainListeners) mainListeners.textContent = "Listeners: " + (state.listenersPresent ?? 0) + " now · Today " + (state.dailyListeners ?? 0) + " / " + (state.dailyCapacity ?? 400);
+  if (mainListeners) mainListeners.textContent = "Listeners: " + (state.listenersPresent ?? 0) + " now · Today " + (state.dailyListeners ?? 0) + " / " + (state.dailyCapacity ?? 400)
+    + (state.onAir ? (state.broadcast && state.broadcast.live
+      ? " · Microphone voice LIVE · " + (state.broadcast.listeners ?? 0) + " listening"
+      : " · Microphone voice not connected yet") : "");
   if (toggleBtn) toggleBtn.textContent = state.onAir ? "OFF AIR" : "ON AIR";
   const books = state.library && Array.isArray(state.library.books) ? state.library.books.length : 0;
   const sched = state.schedule
@@ -724,6 +849,7 @@ function renderAdminState(state) {
     const cells = [
       ["Radio", state.onAir ? "● ON AIR" : "OFF AIR"],
       ["Chat", state.chatOpen ? "Open" : "Closed"],
+      ["Microphone voice", state.broadcast && state.broadcast.live ? "LIVE · " + (state.broadcast.listeners ?? 0) + " listening" : "Not connected"],
       ["Listeners in chat", String(state.listenersInChat ?? 0) + " / " + state.maxListeners],
       ["Signed-in listeners", String(state.listenersPresent ?? 0) + " / " + state.maxListeners],
       ["Today (Pakistan day)", String(state.dailyListeners ?? 0) + " / " + (state.dailyCapacity ?? 400)],
@@ -739,11 +865,11 @@ function renderAdminState(state) {
     });
     host.appendChild(grid);
   }
+  const limit = document.getElementById("admin-limit");
+  if (limit && document.activeElement !== limit) limit.value = state.maxListeners;
   if (chatNote) chatNote.textContent = state.onAir
     ? "Chat is open now. It closes automatically with OFF AIR."
     : "Chat is closed because radio is OFF AIR. It opens automatically with ON AIR.";
-  const limit = document.getElementById("admin-limit");
-  if (limit && document.activeElement !== limit) limit.value = state.maxListeners;
   if (lib) lib.textContent = books + " book(s) in the backend catalogue. Drive catalogue link: "
     + (books ? "books are being served by the backend." : "pending — Kamran's shared Drive folder is not linked yet, so the library honestly shows 0 books.");
 }
@@ -880,6 +1006,7 @@ async function refreshAdminAuthStatus() {
   }
 }
 function logoutFingerprint() {
+  stopMic();
   adminSessionMemory = "";
   restoreLoginButton();
   adminResult("Logged out. Tap Login with fingerprint to log in again.");
@@ -959,19 +1086,147 @@ function oneButtonOnAirPayload(now = new Date()) {
   return {
     host: "Muhammad Kamran",
     voiceType: "real",
-    stationPage: "https://radio96.ismyradio.com/",
+    stationPage: "https://beast-mode-96.github.io/radio96-website/live.html",
     schedule: { title: "Kamran Live — Urdu Podcast", startsAt: start.toISOString(),
       endsAt: end.toISOString(), timezone: "Asia/Karachi" },
     consent: { date: pkDate, scope: "Live broadcast on Radio96 — host pressed ON AIR" },
   };
 }
+
+/* Own broadcaster (Sultan 2026-12-24): Kamran presses ON AIR, taps Allow
+   for the microphone, and his voice streams from this page. No BUTT, no
+   Caster encoder, no settings, no key to type. Audio is recorded as
+   short standalone segments and relayed live; the server stores none
+   of it. OFF AIR stops the microphone and closes chat together. */
+const MIC_SEGMENT_MS = 2000;
+let micStream = null;
+let micSocket = null;
+let micRecorder = null;
+let micTimer = null;
+let micMime = "";
+let micStopping = false;
+let micReconnects = 0;
+function pickMicMime() {
+  if (typeof MediaRecorder === "undefined") return "";
+  const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
+  for (const c of candidates) if (MediaRecorder.isTypeSupported(c)) return c;
+  return "";
+}
+function micStatus(text) {
+  const el = document.getElementById("admin-mic-status");
+  if (el) el.textContent = text;
+}
+async function connectMicSocket() {
+  const ticketData = await adminPost("/admin/broadcast/ticket", {});
+  const ws = new WebSocket(BACKEND_URL.replace("https://", "wss://")
+    + "/broadcast?ticket=" + encodeURIComponent(ticketData.ticket));
+  micSocket = ws;
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("voice connection timed out")), 10000);
+    ws.addEventListener("open", () => { clearTimeout(timer); resolve(); }, { once: true });
+    ws.addEventListener("error", () => { clearTimeout(timer); reject(new Error("voice connection failed")); }, { once: true });
+  });
+  ws.send(JSON.stringify({ type: "hello", mime: micMime }));
+  ws.addEventListener("message", ev => {
+    try {
+      const m = JSON.parse(ev.data);
+      if (m && m.type === "live") micStatus("Microphone LIVE — your voice is on Radio96 now. Listeners: " + (m.listeners ?? 0) + ". Press OFF AIR to stop.");
+      if (m && m.type === "error") micStatus("Voice problem: " + m.error + ". Press OFF AIR, then ON AIR again.");
+    } catch { /* ignore */ }
+  });
+  ws.addEventListener("close", () => {
+    if (micSocket === ws) micSocket = null;
+    if (!micStopping && micStream && adminLastState && adminLastState.onAir && micReconnects < 5) {
+      micReconnects++;
+      micStatus("Voice connection dropped — reconnecting (" + micReconnects + "/5)… keep this page open.");
+      setTimeout(() => {
+        if (!micStopping && micStream) {
+          connectMicSocket().then(() => { micReconnects = 0; })
+            .catch(() => micStatus("Voice could not reconnect. Press OFF AIR, then ON AIR again."));
+        }
+      }, 2000);
+    }
+  });
+}
+function recordMicSegment() {
+  if (micStopping || !micStream) return;
+  const chunks = [];
+  let recorder;
+  try {
+    recorder = new MediaRecorder(micStream, { mimeType: micMime, audioBitsPerSecond: 64000 });
+  } catch {
+    micStatus("This browser cannot record microphone audio for Radio96. Open this page in Chrome.");
+    return;
+  }
+  micRecorder = recorder;
+  recorder.addEventListener("dataavailable", ev => { if (ev.data && ev.data.size) chunks.push(ev.data); });
+  recorder.addEventListener("stop", async () => {
+    if (!micStopping && micStream) recordMicSegment(); // next segment first: smallest gap
+    const blob = new Blob(chunks, { type: micMime });
+    if (blob.size && micSocket && micSocket.readyState === WebSocket.OPEN) {
+      const buf = await blob.arrayBuffer();
+      if (micSocket && micSocket.readyState === WebSocket.OPEN) {
+        micSocket.send(JSON.stringify({ type: "segment", bytes: buf.byteLength }));
+        micSocket.send(buf);
+      }
+    }
+  });
+  recorder.start();
+  micTimer = setTimeout(() => { try { recorder.stop(); } catch { /* already stopped */ } }, MIC_SEGMENT_MS);
+}
+async function startMic() {
+  micMime = pickMicMime();
+  if (!micMime || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    throw new Error("this browser cannot broadcast microphone audio. Open this page in Chrome on the desktop");
+  }
+  micStatus("Tap Allow when the browser asks for the microphone…");
+  micStream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  });
+  micStopping = false;
+  micReconnects = 0;
+}
+function stopMic() {
+  micStopping = true;
+  if (micTimer) { clearTimeout(micTimer); micTimer = null; }
+  if (micRecorder && micRecorder.state !== "inactive") { try { micRecorder.stop(); } catch { /* ignore */ } }
+  micRecorder = null;
+  if (micSocket) { const ws = micSocket; micSocket = null; try { ws.close(); } catch { /* closed */ } }
+  if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+  micStatus("Microphone off. Press ON AIR and tap Allow to broadcast your voice.");
+}
+/* Full show start: microphone first (so a denied mic never shows a fake
+   ON AIR), then backend ON AIR (chat opens), then voice socket. If the
+   voice socket fails, roll back to OFF AIR honestly. */
+async function startShow(payload) {
+  await startMic();
+  try {
+    const data = await adminPost("/admin/on-air", payload);
+    renderAdminState(data);
+    await connectMicSocket();
+    recordMicSegment();
+    micStatus("Microphone connecting — your voice goes live in a few seconds. Keep this page open.");
+    return data;
+  } catch (e) {
+    try { await adminPost("/admin/off-air", {}); } catch { /* already off */ }
+    stopMic();
+    throw e;
+  }
+}
+async function stopShow() {
+  stopMic();
+  const data = await adminPost("/admin/off-air", {});
+  renderAdminState(data);
+  return data;
+}
+
 async function toggleOnAir() {
   if (!requireAdminToken()) return;
   if (adminLastState && adminLastState.onAir) {
-    if (!window.confirm("Go OFF AIR now? Chat closes with the radio.")) return;
-    return adminAction("OFF AIR", () => adminPost("/admin/off-air", {}));
+    if (!window.confirm("Go OFF AIR now? Microphone and chat close with the radio.")) return;
+    return adminAction("OFF AIR", stopShow);
   }
-  return adminAction("ON AIR", () => adminPost("/admin/on-air", oneButtonOnAirPayload()));
+  return adminAction("ON AIR", () => startShow(oneButtonOnAirPayload()));
 }
 function initAdmin() {
   if (!document.getElementById("admin-root")) return;
@@ -1014,12 +1269,12 @@ function initAdmin() {
     if (!consentOk || !payload.consent.date || !/radio96/i.test(payload.consent.scope))
       return adminResult("Go ON AIR — failed: Kamran's per-show consent (tick, date, scope naming Radio96) is required.");
     if (!window.confirm("Go ON AIR now? Kamran live, real voice, chat opens with the show.")) return;
-    adminAction("Go ON AIR", () => adminPost("/admin/on-air", payload));
+    adminAction("Go ON AIR", () => startShow(payload));
   });
   on("admin-offair", () => {
     if (!requireAdminToken()) return;
-    if (!window.confirm("Go OFF AIR now? Chat closes with the radio.")) return;
-    adminAction("Go OFF AIR", () => adminPost("/admin/off-air", {}));
+    if (!window.confirm("Go OFF AIR now? Microphone and chat close with the radio.")) return;
+    adminAction("Go OFF AIR", stopShow);
   });
   on("admin-sched-set", () => {
     if (!requireAdminToken()) return;
@@ -1057,7 +1312,7 @@ function initAdmin() {
     : "Backend unreachable — state unknown, treated as OFF AIR, chat closed."));
 }
 if (typeof window !== "undefined") {
-  window.Radio96Admin = { buildAdminOnAirPayload, validateAdminLimit, adminWallToIso, renderAdminState, oneButtonOnAirPayload, registerButtonAction };
+  window.Radio96Admin = { buildAdminOnAirPayload, validateAdminLimit, adminWallToIso, renderAdminState, oneButtonOnAirPayload, registerButtonAction, pickMicMime };
 }
 
 

@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Backend Admin — Radio96</title>
 <meta name="description" content="Radio96 backend admin. Operator only.">
-<link rel="stylesheet" href="theme.css?v=20261224j">
+<link rel="stylesheet" href="theme.css?v=20261224k">
 </head>
 <body data-page="admin">
 <header class="nav"><div class="nav-in">
@@ -33,7 +33,8 @@
 <p class="meta" id="admin-main-status">Checking radio…</p>
 <p class="meta" id="admin-main-listeners"></p>
 <div class="row"><button class="btn btn-big btn-toggle" id="admin-toggle" type="button">ON AIR</button></div>
-<p class="meta">Kamran: login with fingerprint, then press ON AIR. Chat opens automatically. Pressing ON AIR confirms your consent to broadcast this live show on Radio96 in your real voice.</p>
+<p class="meta" id="admin-mic-status" aria-live="polite">Microphone off. Press ON AIR and tap Allow to broadcast your voice.</p>
+<p class="meta">Kamran: login with fingerprint, then press ON AIR and tap Allow for the microphone. Your voice and the chat go live together — nothing else to install or set up. Pressing ON AIR confirms your consent to broadcast this live show on Radio96 in your real voice. Keep this page open while you speak; press OFF AIR to stop microphone and chat.</p>
 </div>
 </section>
 <details>
@@ -78,7 +79,7 @@
 <label class="admin-label" for="admin-timezone">Timezone</label>
 <input class="admin-input" id="admin-timezone" type="text" value="Asia/Karachi">
 <label class="admin-label" for="admin-station">Station page</label>
-<input class="admin-input" id="admin-station" type="url" value="https://radio96.ismyradio.com/">
+<input class="admin-input" id="admin-station" type="url" value="https://beast-mode-96.github.io/radio96-website/live.html">
 <label class="admin-label" for="admin-stream">Stream URL (optional, HTTPS)</label>
 <input class="admin-input" id="admin-stream" type="url" placeholder="https://…">
 <label class="admin-check"><input id="admin-consent" type="checkbox"> Kamran gave broadcast consent for this show</label>
@@ -156,6 +157,6 @@
 <label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="0.8"></label>
 <audio id="audio" preload="none"></audio>
 </div></div>
-<script src="app.js?v=20261224j"></script>
+<script src="app.js?v=20261224k"></script>
 </body>
 </html>

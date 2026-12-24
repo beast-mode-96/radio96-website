@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live — Radio96</title>
 <meta name="description" content="Radio96 live: Muhammad Kamran's Urdu podcast, live online in his own real voice. Legal audio only, protected by 96.">
-<link rel="stylesheet" href="theme.css?v=20261224j">
+<link rel="stylesheet" href="theme.css?v=20261224k">
 </head>
 <body data-page="live">
 <header class="nav"><div class="nav-in">
@@ -17,16 +17,16 @@
 <h2>Kamran Live</h2>
 <p class="sub">Muhammad Kamran runs his Urdu podcast live online himself, in his own real voice. No songs, no cloned voice. This page shows ON AIR only when a real live stream is running — never a fake live state.</p>
 <div id="live-state"><div class="empty">OFF AIR — checking the live schedule…</div></div>
-<!-- Caster.fm Free embed player (station: https://radio96.ismyradio.com/). This is the
-     one allowed external script on the site; it shows the station offline
-     honestly while Kamran is off air. Our own OFF AIR/ON AIR gate above and
-     the chat-closed state below stay in charge — the widget never fakes a
-     live state, and chat opens only when the backend says radio is live. -->
+<!-- Radio96 own player: Kamran's microphone voice is relayed live by the
+     Radio96 backend (no Caster/BUTT encoder). Honest OFF AIR state; the
+     Listen button connects only while the backend says ON AIR. -->
 <div class="card station">
-<span class="tag tag-off">Station player</span>
-<div data-type="newStreamPlayer" data-publicToken="4a3372b8-26d8-4c70-b7dc-86619230ed91" data-theme="light" data-color="e81e4d" data-channelId="a3898742-b053-4b17-854f-410c6e60c8bf" data-rendered="false" class="cstrEmbed"><a href="https://www.caster.fm">Shoutcast Hosting</a> <a href="https://www.caster.fm">Stream Hosting</a> <a href="https://www.caster.fm">Radio Server Hosting</a></div>
-<script src="https://cdn.cloud.caster.fm/widgets/embed.js"></script>
-<p class="meta">Player by Caster.fm (free plan). While Kamran is off air it shows offline. Station page: <a href="https://radio96.ismyradio.com/">radio96.ismyradio.com</a></p>
+<span class="tag tag-off" id="listen-tag">OFF AIR</span>
+<h3>Radio96 Live Player</h3>
+<p class="meta" id="listen-status" aria-live="polite">Kamran is off air right now. Tap Listen live when he goes ON AIR.</p>
+<div class="row"><button class="btn btn-big" id="listen-btn" type="button">Listen (off air)</button></div>
+<audio id="listen-audio" preload="none"></audio>
+<p class="meta">Kamran broadcasts from his own browser microphone — no songs, no cloned voice. Sound runs a few seconds behind live. Listener limit 399.</p>
 </div>
 </section>
 <section>
@@ -59,6 +59,6 @@
 <label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="0.8"></label>
 <audio id="audio" preload="none"></audio>
 </div></div>
-<script src="app.js?v=20261224j"></script>
+<script src="app.js?v=20261224k"></script>
 </body>
 </html>
