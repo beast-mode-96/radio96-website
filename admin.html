@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Backend Admin — Radio96</title>
 <meta name="description" content="Radio96 backend admin. Operator only.">
-<link rel="stylesheet" href="theme.css?v=20261224g">
+<link rel="stylesheet" href="theme.css?v=20261224h">
 </head>
 <body data-page="admin">
 <header class="nav"><div class="nav-in">
@@ -35,6 +35,16 @@
 <p class="meta" id="admin-result" aria-live="polite">Loading backend state…</p>
 </div>
 </section>
+<section>
+<div class="card station admin-card">
+<p class="meta" id="admin-main-status">Checking radio…</p>
+<p class="meta" id="admin-main-listeners"></p>
+<div class="row"><button class="btn btn-big btn-toggle" id="admin-toggle" type="button">ON AIR</button></div>
+<p class="meta">Kamran: login with fingerprint, then press ON AIR. Chat opens automatically. Pressing ON AIR confirms your consent to broadcast this live show on Radio96 in your real voice.</p>
+</div>
+</section>
+<details>
+<summary>Settings</summary>
 <section>
 <h2>Current state</h2>
 <div class="card station admin-card">
@@ -137,6 +147,7 @@
 <p class="meta" id="admin-library-status">Checking library status…</p>
 </div>
 </section>
+</details>
 </main>
 <footer><div class="wrap foot">
 <span>Radio96 — legal audio only, protected by 96.</span>
@@ -148,6 +159,6 @@
 <label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="0.8"></label>
 <audio id="audio" preload="none"></audio>
 </div></div>
-<script src="app.js?v=20261224g"></script>
+<script src="app.js?v=20261224h"></script>
 </body>
 </html>

@@ -710,6 +710,12 @@ function renderAdminState(state) {
     if (lib) lib.textContent = "Library status unknown — backend unreachable.";
     return;
   }
+  const mainStatus = document.getElementById("admin-main-status");
+  const mainListeners = document.getElementById("admin-main-listeners");
+  const toggleBtn = document.getElementById("admin-toggle");
+  if (mainStatus) mainStatus.textContent = state.onAir ? "● ON AIR — Kamran is live" : "OFF AIR — radio is off";
+  if (mainListeners) mainListeners.textContent = "Listeners: " + (state.listenersPresent ?? 0) + " now · Today " + (state.dailyListeners ?? 0) + " / " + (state.dailyCapacity ?? 400);
+  if (toggleBtn) toggleBtn.textContent = state.onAir ? "OFF AIR" : "ON AIR";
   const books = state.library && Array.isArray(state.library.books) ? state.library.books.length : 0;
   const sched = state.schedule
     ? (state.schedule.title || "Kamran Live") + " · " + fmtWhen(state.schedule.startsAt) + " – " + fmtWhen(state.schedule.endsAt) + " (" + (state.schedule.timezone || "") + ")"
@@ -899,6 +905,32 @@ async function loginFingerprint() {
   }
   refreshAdminAuthStatus();
 }
+
+/* One-button host control (Sultan 2026-12-24): Kamran sees one big
+   ON AIR / OFF AIR toggle. Defaults are automatic: Kamran real voice,
+   station page, Asia/Karachi, chat opens with the show, limit 399.
+   Pressing ON AIR is Kamran's consent for this show. */
+function oneButtonOnAirPayload(now = new Date()) {
+  const start = new Date(now.getTime() - 60 * 1000);
+  const end = new Date(now.getTime() + 12 * 60 * 60 * 1000);
+  const pkDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" }).format(now);
+  return {
+    host: "Muhammad Kamran",
+    voiceType: "real",
+    stationPage: "https://radio96.ismyradio.com/",
+    schedule: { title: "Kamran Live — Urdu Podcast", startsAt: start.toISOString(),
+      endsAt: end.toISOString(), timezone: "Asia/Karachi" },
+    consent: { date: pkDate, scope: "Live broadcast on Radio96 — host pressed ON AIR" },
+  };
+}
+async function toggleOnAir() {
+  if (!requireAdminToken()) return;
+  if (adminLastState && adminLastState.onAir) {
+    if (!window.confirm("Go OFF AIR now? Chat closes with the radio.")) return;
+    return adminAction("OFF AIR", () => adminPost("/admin/off-air", {}));
+  }
+  return adminAction("ON AIR", () => adminPost("/admin/on-air", oneButtonOnAirPayload()));
+}
 function initAdmin() {
   if (!document.getElementById("admin-root")) return;
   const tokenInput = document.getElementById("admin-token");
@@ -913,6 +945,7 @@ function initAdmin() {
     adminResult("Host token cleared from this page's memory.");
   });
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener("click", fn); };
+  on("admin-toggle", toggleOnAir);
   on("admin-register", registerFingerprint);
   on("admin-login", loginFingerprint);
   refreshAdminAuthStatus();
@@ -994,7 +1027,7 @@ function initAdmin() {
     : "Backend unreachable — state unknown, treated as OFF AIR, chat closed."));
 }
 if (typeof window !== "undefined") {
-  window.Radio96Admin = { buildAdminOnAirPayload, validateAdminLimit, adminWallToIso, renderAdminState };
+  window.Radio96Admin = { buildAdminOnAirPayload, validateAdminLimit, adminWallToIso, renderAdminState, oneButtonOnAirPayload };
 }
 
 

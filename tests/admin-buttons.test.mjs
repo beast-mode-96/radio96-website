@@ -33,7 +33,7 @@ test("buttons stay enabled in JS; no-token click explains and focuses token", ()
 test("chat explains ON AIR rule; wrong token shows clear 401 message", () => {
   assert.ok(app.includes("Chat opens only while ON AIR"));
   assert.ok(app.includes("login rejected by the backend (401)"));
-  assert.ok(admin.includes("app.js?v=20261224g"));
+  assert.ok(admin.includes("app.js?v=20261224h"));
 });
 
 test("easy fingerprint login buttons present, token is collapsed fallback", () => {
@@ -46,4 +46,12 @@ test("easy fingerprint login buttons present, token is collapsed fallback", () =
   assert.ok(app.includes("navigator.credentials.get"));
   assert.ok(!/localStorage\.setItem\([^)]*adminSession/.test(app));
   assert.ok(!/sessionStorage\.setItem\([^)]*adminSession/.test(app));
+});
+
+test("one big ON AIR/OFF AIR toggle, settings collapsed", () => {
+  assert.ok(admin.includes('id="admin-toggle"'));
+  assert.ok(admin.includes("<summary>Settings</summary>"));
+  assert.ok(app.includes("oneButtonOnAirPayload"));
+  assert.ok(app.includes('toggleBtn.textContent = state.onAir ? "OFF AIR" : "ON AIR"'));
+  assert.ok(app.includes("host pressed ON AIR"));
 });
