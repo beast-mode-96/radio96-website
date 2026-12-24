@@ -628,14 +628,24 @@ async function renderLibrary() {
 let adminTokenMemory = "";
 let adminLastState = null;
 const ADMIN_WRITE_BUTTONS = ["admin-listeners-refresh", "admin-onair", "admin-offair", "admin-sched-set",
-  "admin-sched-clear", "admin-limit-set", "admin-mod-mute", "admin-mod-unmute",
-  "admin-mod-remove"];
+  "admin-sched-clear", "admin-chat-open", "admin-chat-close", "admin-limit-set",
+  "admin-mod-mute", "admin-mod-unmute", "admin-mod-remove"];
+/* Buttons always stay clickable (Sultan 2026-12-24: disabled buttons look
+   dead). Without a token a click explains and focuses the token field;
+   nothing is sent. Security is unchanged: backend still rejects
+   no-token/wrong-token with 401. */
 function syncAdminWriteButtons() {
-  const enabled = adminTokenMemory.trim().length > 0;
   ADMIN_WRITE_BUTTONS.forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.disabled = !enabled;
+    if (el) el.disabled = false;
   });
+}
+function requireAdminToken() {
+  if (adminTokenMemory.trim().length > 0) return true;
+  adminResult("Enter the host token first. Nothing was sent.");
+  const input = document.getElementById("admin-token");
+  if (input) { input.scrollIntoView({ behavior: "smooth", block: "center" }); input.focus(); }
+  return false;
 }
 function adminWallToIso(value, timezone) {
   if (!value) return "";
@@ -675,7 +685,9 @@ async function adminPost(path, body) {
     body: JSON.stringify(body || {}),
   });
   if (!res.ok || !data || data.ok !== true) {
-    const detail = data && Array.isArray(data.errors) ? data.errors.join("; ")
+    const detail = res.status === 401
+      ? "host token rejected by the backend (401). Check the token and try again"
+      : data && Array.isArray(data.errors) ? data.errors.join("; ")
       : data && data.error ? data.error : "backend returned " + res.status;
     throw new Error(detail);
   }
@@ -690,8 +702,8 @@ function renderAdminState(state) {
   const lib = document.getElementById("admin-library-status");
   if (!state) {
     if (host) host.innerHTML = '<div class="empty">Backend unreachable — state unknown. Radio is treated as OFF AIR and chat closed until the backend answers. Nothing is faked.</div>';
-    if (chatOpenBtn) chatOpenBtn.disabled = true;
-    if (chatCloseBtn) chatCloseBtn.disabled = true;
+    if (chatOpenBtn) chatOpenBtn.disabled = false;
+    if (chatCloseBtn) chatCloseBtn.disabled = false;
     if (chatNote) chatNote.textContent = "Backend unreachable — chat cannot be opened.";
     if (lib) lib.textContent = "Library status unknown — backend unreachable.";
     return;
@@ -721,8 +733,8 @@ function renderAdminState(state) {
     });
     host.appendChild(grid);
   }
-  if (chatOpenBtn) chatOpenBtn.disabled = !state.onAir || !!state.chatOpen;
-  if (chatCloseBtn) chatCloseBtn.disabled = !state.chatOpen;
+  if (chatOpenBtn) chatOpenBtn.disabled = false;
+  if (chatCloseBtn) chatCloseBtn.disabled = false;
   if (chatNote) chatNote.textContent = !state.onAir
     ? "Chat is closed because radio is OFF AIR. Chat can never open while off air — go ON AIR first."
     : state.chatOpen ? "Chat is open now." : "Radio is ON AIR, chat is closed. You can open chat.";
@@ -757,12 +769,12 @@ async function adminAction(label, fn) {
 async function refreshAdminListeners() {
   const host = document.getElementById("admin-listeners");
   if (!host) return;
-  if (!adminTokenMemory) { host.textContent = "Enter the host token, then refresh to see who is listening now."; return; }
+  if (!requireAdminToken()) { host.textContent = "Enter the host token first, then refresh to see who is listening now. Nothing was sent."; return; }
   try {
     const { res, data } = await fetchJsonTimeout(BACKEND_URL + "/admin/listeners", 8000, {
       headers: { "authorization": "Bearer " + adminTokenMemory },
     });
-    if (!res.ok || !data || data.ok !== true) throw new Error(data && data.error ? data.error : "backend returned " + res.status);
+    if (!res.ok || !data || data.ok !== true) throw new Error(res.status === 401 ? "host token rejected by the backend (401). Check the token and try again" : data && data.error ? data.error : "backend returned " + res.status);
     host.innerHTML = "";
     if (!data.listeners.length) {
       host.textContent = "No signed-in listeners right now (0 / " + data.maxListeners + "). Today: " + (data.dailyListeners ?? 0) + " / " + (data.dailyCapacity ?? 400) + " unique listeners (" + (data.dailyDate || "") + ", Asia/Karachi). Names appear here live only and are not stored.";
@@ -801,6 +813,7 @@ function initAdmin() {
     adminResult(state ? "State refreshed from the backend." : "Backend unreachable — state unknown, treated as OFF AIR, chat closed.");
   });
   on("admin-onair", () => {
+    if (!requireAdminToken()) return;
     const consentOk = document.getElementById("admin-consent")?.checked;
     const payload = buildAdminOnAirPayload({
       title: adminVal("admin-title"), startsAt: adminVal("admin-start"), endsAt: adminVal("admin-end"),
@@ -819,10 +832,12 @@ function initAdmin() {
     adminAction("Go ON AIR", () => adminPost("/admin/on-air", payload));
   });
   on("admin-offair", () => {
+    if (!requireAdminToken()) return;
     if (!window.confirm("Go OFF AIR now? Chat closes with the radio.")) return;
     adminAction("Go OFF AIR", () => adminPost("/admin/off-air", {}));
   });
   on("admin-sched-set", () => {
+    if (!requireAdminToken()) return;
     const timezone = adminVal("admin-sched-timezone") || "Asia/Karachi";
     const schedule = {
       title: adminVal("admin-sched-title").trim(),
@@ -834,20 +849,29 @@ function initAdmin() {
       return adminResult("Announce schedule — failed: start must be before end.");
     adminAction("Announce schedule", () => adminPost("/admin/schedule", { schedule }));
   });
-  on("admin-sched-clear", () => adminAction("Clear schedule", () => adminPost("/admin/schedule", { schedule: null })));
+  on("admin-sched-clear", () => { if (!requireAdminToken()) return; adminAction("Clear schedule", () => adminPost("/admin/schedule", { schedule: null })); });
   on("admin-chat-open", () => {
     if (!adminLastState || !adminLastState.onAir)
-      return adminResult("Open chat — failed: chat can never open while OFF AIR.");
+      return adminResult("Chat opens only while ON AIR. Go ON AIR first — chat can never open while OFF AIR. Nothing was sent.");
+    if (adminLastState.chatOpen) return adminResult("Chat is already open.");
+    if (!requireAdminToken()) return;
     adminAction("Open chat", () => adminPost("/admin/chat", { open: true }));
   });
-  on("admin-chat-close", () => adminAction("Close chat", () => adminPost("/admin/chat", { open: false })));
+  on("admin-chat-close", () => {
+    if (!adminLastState || !adminLastState.chatOpen)
+      return adminResult("Chat is already closed. Chat opens only while ON AIR. Nothing was sent.");
+    if (!requireAdminToken()) return;
+    adminAction("Close chat", () => adminPost("/admin/chat", { open: false }));
+  });
   on("admin-limit-set", () => {
+    if (!requireAdminToken()) return;
     const n = Number(adminVal("admin-limit"));
     const err = validateAdminLimit(n);
     if (err) return adminResult("Set listener limit — failed: " + err);
     adminAction("Set listener limit", () => adminPost("/admin/max-listeners", { maxListeners: n }));
   });
   const moderate = (type, label) => () => {
+    if (!requireAdminToken()) return;
     const name = adminVal("admin-mod-name").trim();
     if (!name) return adminResult(label + " — failed: enter the listener's display name first.");
     adminAction(label + " " + name, () => adminPost("/room/moderate", { type, name }));
