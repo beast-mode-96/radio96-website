@@ -66,9 +66,9 @@ test("old ON AIR with voice off: button says ON AIR again, plain words", () => {
   assert.ok(app.includes('adminLastState.onAir && (voiceLive || micStream)'));
 });
 
-test("mic Allow hang and listener wait both time out plainly", () => {
+test("mic Allow hang times out plainly; listener waits, never drops", () => {
   assert.ok(app.includes("Microphone waiting. Tap Allow, then ON AIR again."));
-  assert.ok(app.includes("Voice not started yet. Try again soon."));
+  assert.ok(app.includes("Waiting for voice…")); assert.ok(!app.includes("Voice not started yet"));
   assert.ok(app.includes("Tap Allow…"));
   // startShow must not overwrite LIVE status after connect
   const startShow = grab("startShow");

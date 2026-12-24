@@ -33,7 +33,7 @@ test("buttons stay enabled in JS; no-token click explains and focuses token", ()
 test("chat explains ON AIR rule; wrong token shows clear 401 message", () => {
   assert.ok(admin.includes("Chat opens with ON AIR."));
   assert.ok(app.includes("Login failed. Tap Login with fingerprint."));
-  assert.ok(admin.includes("app.js?v=20261224m"));
+  assert.ok(admin.includes("app.js?v=20261224n"));
 });
 
 test("easy fingerprint login buttons present, token is collapsed fallback", () => {

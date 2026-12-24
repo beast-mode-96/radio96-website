@@ -319,6 +319,7 @@ let listenPlaying = false;
 let listenMime = "";
 let listenOnAir = false;
 let listenTimer = null;
+let listenRetryDelay = 1000;
 function listenStatus(text) {
   const el = document.getElementById("listen-status");
   if (el) el.textContent = text;
@@ -345,14 +346,14 @@ function playNextSegment() {
     listenStatus("Listening live.");
   }).catch(() => {
     listenPlaying = false;
-    listenStatus("Tap Listen live again.");
-    listenWanted = false; listenButton();
+    if (listenWanted) listenStatus("Waiting for voice…");
   });
   audio.onended = () => { URL.revokeObjectURL(url); listenPlaying = false; playNextSegment(); };
   audio.onerror = () => { URL.revokeObjectURL(url); listenPlaying = false; playNextSegment(); };
 }
 function stopListening(message) {
   listenWanted = false;
+  listenRetryDelay = 1000;
   if (listenTimer) { clearTimeout(listenTimer); listenTimer = null; }
   if (listenWs) { const ws = listenWs; listenWs = null; try { ws.close(); } catch {  } }
   listenQueue.forEach(u => URL.revokeObjectURL(u));
@@ -363,23 +364,21 @@ function stopListening(message) {
   if (message) listenStatus(message);
   listenButton();
 }
-function startListening() {
-  if (!listenOnAir) {
-    listenStatus("Kamran is off air.");
-    return;
-  }
-  listenWanted = true;
-  listenButton();
-  listenStatus("Connecting…");
-  if (listenTimer) clearTimeout(listenTimer);
+function scheduleListenReconnect() {
+  if (!listenWanted || !listenOnAir || listenTimer) return;
+  listenStatus("Waiting for voice…");
+  const delay = listenRetryDelay;
+  listenRetryDelay = Math.min(listenRetryDelay * 2, 5000);
   listenTimer = setTimeout(() => {
-    if (listenWanted && !listenPlaying && !listenQueue.length) {
-      stopListening("Voice not started yet. Try again soon.");
-    }
-  }, 12000);
+    listenTimer = null;
+    if (listenWanted && listenOnAir && !listenWs) connectListenSocket();
+  }, delay);
+}
+function connectListenSocket() {
+  if (!listenWanted || listenWs) return;
   let ws;
   try { ws = new WebSocket(BACKEND_URL.replace("https://", "wss://") + "/listen"); }
-  catch { stopListening("Please try again soon."); return; }
+  catch { scheduleListenReconnect(); return; }
   listenWs = ws;
   ws.binaryType = "arraybuffer";
   ws.addEventListener("message", ev => {
@@ -388,7 +387,7 @@ function startListening() {
       try { m = JSON.parse(ev.data); } catch { return; }
       if (!m) return;
       if (m.type === "live" && m.mime) {
-        if (listenTimer) { clearTimeout(listenTimer); listenTimer = null; }
+        listenRetryDelay = 1000;
         listenMime = m.mime;
         const audio = document.getElementById("listen-audio");
         if (audio && audio.canPlayType(m.mime.split(";")[0]) === "") {
@@ -397,22 +396,37 @@ function startListening() {
           listenStatus("Connected. Starting…");
         }
       } else if (m.type === "waiting") {
-        listenStatus("Kamran is ON AIR. Starting…");
+        listenStatus("Waiting for voice…");
       } else if (m.type === "ended") {
-        stopListening("Show ended.");
+        // Voice stopped but radio may still be ON AIR: keep waiting,
+        // never drop the listener. OFF AIR is handled in syncListenPlayer.
+        if (listenOnAir) listenStatus("Waiting for voice…");
+        else stopListening("Show ended.");
       }
       return;
     }
     if (!listenWanted) return;
-    if (listenTimer) { clearTimeout(listenTimer); listenTimer = null; }
+    listenRetryDelay = 1000;
     const blob = new Blob([ev.data], { type: listenMime || "audio/webm" });
     listenQueue.push(URL.createObjectURL(blob));
     playNextSegment();
   });
   ws.addEventListener("close", () => {
     if (listenWs === ws) listenWs = null;
-    if (listenWanted) stopListening("Stopped. Tap Listen live again.");
+    if (listenWanted && listenOnAir) scheduleListenReconnect();
   });
+  ws.addEventListener("error", () => { try { ws.close(); } catch {  } });
+}
+function startListening() {
+  if (!listenOnAir) {
+    listenStatus("Kamran is off air.");
+    return;
+  }
+  listenWanted = true;
+  listenRetryDelay = 1000;
+  listenButton();
+  listenStatus("Waiting for voice…");
+  connectListenSocket();
 }
 function syncListenPlayer(state, onAir) {
   listenOnAir = !!onAir;
@@ -420,6 +434,8 @@ function syncListenPlayer(state, onAir) {
   listenTag(onAir ? "● ON AIR" : "OFF AIR", onAir);
   if (!onAir && listenWanted) {
     stopListening("Kamran is off air.");
+  } else if (onAir && listenWanted && !listenWs && !listenTimer) {
+    connectListenSocket();
   } else if (!listenWanted) {
     listenStatus(onAir
       ? "Kamran is live. Tap Listen live."
