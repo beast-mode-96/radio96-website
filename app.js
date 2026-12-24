@@ -190,11 +190,12 @@ function chatIsOpen(onAir, chat) {
     && typeof chat.backendUrl === "string"
     && (chat.backendUrl.startsWith("wss://") || chat.backendUrl.startsWith("https://"));
 }
-function addChatMessage(name, text) {
+function addChatMessage(name, text, id) {
   const host = document.getElementById("chat-messages");
   if (!host) return;
   document.getElementById("chat-empty")?.remove();
   const row = document.createElement("div"); row.className = "chat-msg";
+  if (id) row.dataset.chatId = id;
   const b = document.createElement("b"); b.textContent = String(name || "Listener").slice(0, 30);
   const span = document.createElement("span"); span.textContent = " " + String(text || "").slice(0, 300);
   const hide = document.createElement("button");
@@ -231,8 +232,19 @@ function wireChat(onAir, chat) {
   if (chatSocket) return;
   try { chatSocket = new WebSocket(chat.backendUrl); }
   catch { state.textContent = "Chat unavailable"; send.disabled = true; send.textContent = "Chat closed"; return; }
+  /* Relay protocol (chat-relay/src/relay-logic.js): typed JSON frames.
+     chat {id,name,text} · system {text} · error {code,text} ·
+     delete {id} removes the row everywhere · room-closed ends the show. */
   chatSocket.addEventListener("message", ev => {
-    try { const m = JSON.parse(ev.data); if (m && m.text) addChatMessage(m.name, m.text); } catch { /* ignore non-JSON frames */ }
+    try {
+      const m = JSON.parse(ev.data);
+      if (!m) return;
+      if (m.type === "chat" && m.text) addChatMessage(m.name, m.text, m.id);
+      else if (m.type === "system" && m.text) addChatMessage("Radio96", m.text);
+      else if (m.type === "error" && m.text) addChatMessage("Radio96", m.text);
+      else if (m.type === "delete" && m.id) document.querySelector(`[data-chat-id="${CSS.escape(m.id)}"]`)?.remove();
+      else if (m.type === "room-closed") chatSocket.close();
+    } catch { /* ignore non-JSON frames */ }
   });
   chatSocket.addEventListener("close", () => {
     chatSocket = null;
@@ -241,10 +253,11 @@ function wireChat(onAir, chat) {
     [nameInput, textInput].forEach(el => { if (el) el.disabled = true; });
   });
   const submit = () => {
-    const name = (nameInput.value || "").trim().slice(0, 30) || "Listener";
+    const name = (nameInput.value || "").trim().slice(0, 30);
     const text = (textInput.value || "").trim().slice(0, 300);
+    if (!name) { nameInput.focus(); nameInput.placeholder = "Add a display name to chat"; return; }
     if (!text || !chatSocket || chatSocket.readyState !== WebSocket.OPEN) return;
-    chatSocket.send(JSON.stringify({ name, text }));
+    chatSocket.send(JSON.stringify({ type: "chat", name, text }));
     textInput.value = "";
   };
   send.addEventListener("click", submit);

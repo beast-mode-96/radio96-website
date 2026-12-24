@@ -10,3 +10,6 @@
 - [x] Live page (live.html) + live.json, honest OFF AIR default, schedule empty state, 0 shows (2026-12-24)
 - [ ] First live show: real HTTPS stream + schedule + Kamran per-show consent recorded
 - [x] Live chat panel: closed OFF AIR, opens only ON AIR with backend configured, ephemeral, no fake messages (2026-12-24)
+- [x] Chat client protocol matched to relay (typed frames, delete/error/system, display name required); chat still ships closed, backendUrl null (2026-12-24)
+- [ ] Chat backend deploy (chat-relay/ built, NOT deployed) + backendUrl in live.json with first real on-air show
+- [ ] Caster.fm Free widget embed after signup; first schedule + Kamran per-show consent
