@@ -172,32 +172,67 @@ function playAudio(src, title, opts) {
     .catch(() => { state.textContent = "Audio failed to start"; toggle.textContent = "Play"; });
 }
 
+/* Backend: radio + all settings operate from the Radio96 backend
+   (core/backend-operations.md); this website is display only.
+   GET /state is the single source for on-air, schedule, chat open/close,
+   listener limit and the library catalogue. Fail-closed: if the backend
+   is unreachable the page shows OFF AIR, chat closed, and the library
+   falls back to the cached library.json — never a fake live state. */
+const BACKEND_URL = "https://radio96-backend.sultanramzanrana.workers.dev";
+const BACKEND_POLL_MS = 30000;
+async function fetchBackendState() {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const res = await fetch(BACKEND_URL + "/state", { cache: "no-store", signal: ctrl.signal });
+    if (!res.ok) throw new Error("backend state failed");
+    const data = await res.json();
+    if (!data || data.ok !== true) throw new Error("backend state invalid");
+    return data;
+  } finally { clearTimeout(timer); }
+}
+function pollBackend(fn) {
+  fn();
+  setInterval(() => { if (!document.hidden) fn(); }, BACKEND_POLL_MS);
+}
+
 /* Live: Kamran runs his Urdu podcast live online himself, real voice only.
-   ON AIR is shown only for a show that passes the same gate as core:
-   on-air status + HTTPS stream + schedule + recorded consent. Anything
-   else is OFF AIR, with no play button and no invented date. */
-function isOnAirShow(s) {
-  return s.status === "on-air" && s.host === "Muhammad Kamran" && s.voiceType === "real"
-    && typeof s.streamUrl === "string" && s.streamUrl.startsWith("https://")
-    && s.scheduledStart && s.scheduledEnd
-    && s.consent && s.consent.date && s.consent.scope;
+   ON AIR is shown only when the backend says so AND the show passes the
+   same gate as core: Kamran, real voice, schedule, HTTPS stream or
+   station page. Anything else is OFF AIR, no invented date. */
+function backendOnAir(state) {
+  const show = state && state.show;
+  const sched = state && state.schedule;
+  return Boolean(state && state.onAir && show && sched
+    && show.host === "Muhammad Kamran" && show.voiceType === "real"
+    && sched.startsAt && sched.endsAt
+    && ((typeof show.streamUrl === "string" && show.streamUrl.startsWith("https://"))
+      || (typeof show.stationPage === "string" && show.stationPage.startsWith("https://"))));
 }
 function fmtWhen(iso) {
   const d = new Date(iso);
   return isNaN(d) ? "" : d.toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 }
-/* Live chat: opens only while Kamran is ON AIR and a chat backend is
-   configured in live.json. Ships with no backend, so it stays closed
-   honestly — no fake messages, no dead send button. Messages are
-   ephemeral: this client stores nothing, history is never loaded.
-   Display name only; 96 login stays in the background and is never a
-   gate to listen or chat. Host moderation (mute/remove) is enforced
-   by the backend; every listener can also hide a message locally. */
+/* Live chat: opens only while the backend says chatOpen (which can never
+   be true off air). WS /room, typed JSON frames, zero storage server-side;
+   this client stores nothing and never loads history. Display name only;
+   96 login stays in the background, never a gate. Listener limit is
+   enforced by the backend; a full room gets a polite message here. */
 let chatSocket = null;
-function chatIsOpen(onAir, chat) {
-  return Boolean(onAir) && chat && chat.enabled === true
-    && typeof chat.backendUrl === "string"
-    && (chat.backendUrl.startsWith("wss://") || chat.backendUrl.startsWith("https://"));
+let chatWired = false;
+let chatOpenNow = false;
+function setChatClosed(message) {
+  chatOpenNow = false;
+  const state = document.getElementById("chat-state");
+  const nameInput = document.getElementById("chat-name");
+  const textInput = document.getElementById("chat-text");
+  const send = document.getElementById("chat-send");
+  const empty = document.getElementById("chat-empty");
+  if (state) { state.textContent = "Chat closed"; state.className = "tag tag-off"; }
+  if (empty && !document.querySelector(".chat-msg")) empty.textContent = message;
+  [nameInput, textInput].forEach(el => { if (el) el.disabled = true; });
+  if (send) { send.disabled = true; send.textContent = "Chat closed"; }
+  if (chatSocket) { const ws = chatSocket; chatSocket = null; try { ws.close(); } catch { /* already closed */ } }
 }
 function addChatMessage(name, text, id) {
   const host = document.getElementById("chat-messages");
@@ -216,51 +251,12 @@ function addChatMessage(name, text, id) {
   while (host.children.length > 100) host.firstChild.remove();
   host.scrollTop = host.scrollHeight;
 }
-function wireChat(onAir, chat) {
-  const state = document.getElementById("chat-state");
+function wireChatSubmit() {
+  if (chatWired) return;
+  chatWired = true;
   const nameInput = document.getElementById("chat-name");
   const textInput = document.getElementById("chat-text");
   const send = document.getElementById("chat-send");
-  const empty = document.getElementById("chat-empty");
-  if (!state || !send) return;
-  if (!chatIsOpen(onAir, chat)) {
-    state.textContent = "Chat closed";
-    state.className = "tag tag-off";
-    if (empty) empty.textContent = onAir
-      ? "Chat is not set up yet. It opens here once the chat service is configured — nothing is faked in its place."
-      : "Chat opens when Kamran is live.";
-    [nameInput, textInput].forEach(el => { if (el) el.disabled = true; });
-    send.disabled = true; send.textContent = "Chat closed";
-    return;
-  }
-  state.textContent = "Chat open — live";
-  state.className = "tag tag-live";
-  if (empty) empty.textContent = "Chat is open. Messages are ephemeral and not stored. Respectful language only, no offers, no spam — the host can mute or remove anyone.";
-  [nameInput, textInput].forEach(el => { if (el) el.disabled = false; });
-  send.disabled = false; send.textContent = "Send";
-  if (chatSocket) return;
-  try { chatSocket = new WebSocket(chat.backendUrl); }
-  catch { state.textContent = "Chat unavailable"; send.disabled = true; send.textContent = "Chat closed"; return; }
-  /* Relay protocol (chat-relay/src/relay-logic.js): typed JSON frames.
-     chat {id,name,text} · system {text} · error {code,text} ·
-     delete {id} removes the row everywhere · room-closed ends the show. */
-  chatSocket.addEventListener("message", ev => {
-    try {
-      const m = JSON.parse(ev.data);
-      if (!m) return;
-      if (m.type === "chat" && m.text) addChatMessage(m.name, m.text, m.id);
-      else if (m.type === "system" && m.text) addChatMessage("Radio96", m.text);
-      else if (m.type === "error" && m.text) addChatMessage("Radio96", m.text);
-      else if (m.type === "delete" && m.id) document.querySelector(`[data-chat-id="${CSS.escape(m.id)}"]`)?.remove();
-      else if (m.type === "room-closed") chatSocket.close();
-    } catch { /* ignore non-JSON frames */ }
-  });
-  chatSocket.addEventListener("close", () => {
-    chatSocket = null;
-    state.textContent = "Chat closed"; state.className = "tag tag-off";
-    send.disabled = true; send.textContent = "Chat closed";
-    [nameInput, textInput].forEach(el => { if (el) el.disabled = true; });
-  });
   const submit = () => {
     const name = (nameInput.value || "").trim().slice(0, 30);
     const text = (textInput.value || "").trim().slice(0, 300);
@@ -272,29 +268,78 @@ function wireChat(onAir, chat) {
   send.addEventListener("click", submit);
   textInput.addEventListener("keydown", ev => { if (ev.key === "Enter") submit(); });
 }
-
-async function renderLive() {
-  const stateHost = document.getElementById("live-state");
-  const schedHost = document.getElementById("live-schedule");
-  if (!stateHost && !schedHost) return;
-  let shows = [];
-  let chat = null;
-  try {
-    const res = await fetch("live.json", { cache: "no-store" });
-    if (!res.ok) throw new Error("live load failed");
-    const data = await res.json();
-    shows = data.shows || [];
-    chat = data.chat || null;
-  } catch {
-    if (stateHost) stateHost.innerHTML = '<div class="empty">OFF AIR — the live schedule could not be loaded. Nothing is faked in its place.</div>';
-    if (schedHost) schedHost.innerHTML = '<div class="empty">Schedule could not be loaded.</div>';
+function openChat(state) {
+  const tag = document.getElementById("chat-state");
+  const nameInput = document.getElementById("chat-name");
+  const textInput = document.getElementById("chat-text");
+  const send = document.getElementById("chat-send");
+  const empty = document.getElementById("chat-empty");
+  if (!tag || !send) return;
+  const limit = Number(state.maxListeners) || 399;
+  const inChat = Number(state.listenersInChat) || 0;
+  if (!chatSocket && inChat >= limit) {
+    setChatClosed("The live room is full right now (" + limit + " listeners). Please try again shortly — listening on the station player above still works.");
+    tag.textContent = "Room full";
     return;
   }
-  const onAir = shows.find(isOnAirShow);
-  wireChat(onAir, chat);
-  const upcoming = shows
-    .filter(s => s.status === "scheduled" && s.scheduledStart && new Date(s.scheduledStart) > new Date())
-    .sort((a, b) => new Date(a.scheduledStart) - new Date(b.scheduledStart));
+  chatOpenNow = true;
+  tag.textContent = "Chat open — live";
+  tag.className = "tag tag-live";
+  if (empty && !document.querySelector(".chat-msg")) {
+    empty.textContent = "Chat is open. Messages are ephemeral and not stored. Respectful language only, no offers, no spam — the host can mute or remove anyone.";
+  }
+  [nameInput, textInput].forEach(el => { if (el) el.disabled = false; });
+  send.disabled = false; send.textContent = "Send";
+  wireChatSubmit();
+  if (chatSocket) return;
+  let opened = false;
+  try { chatSocket = new WebSocket(BACKEND_URL.replace("https://", "wss://") + "/room"); }
+  catch { setChatClosed("Chat is unavailable right now. It will reopen here when the connection is back."); return; }
+  /* Relay protocol (backend/src/relay-logic.js): typed JSON frames.
+     chat {id,name,text} · system {text} · error {code,text} ·
+     delete {id} removes the row everywhere · room-closed ends the show. */
+  chatSocket.addEventListener("open", () => { opened = true; });
+  chatSocket.addEventListener("message", ev => {
+    try {
+      const m = JSON.parse(ev.data);
+      if (!m) return;
+      if (m.type === "chat" && m.text) addChatMessage(m.name, m.text, m.id);
+      else if (m.type === "system" && m.text) addChatMessage("Radio96", m.text);
+      else if (m.type === "error" && m.text) addChatMessage("Radio96", m.text);
+      else if (m.type === "delete" && m.id) document.querySelector(`[data-chat-id="${CSS.escape(m.id)}"]`)?.remove();
+      else if (m.type === "room-closed") setChatClosed("Chat closed — Kamran is off air. Chat opens again when he is live.");
+    } catch { /* ignore non-JSON frames */ }
+  });
+  chatSocket.addEventListener("close", () => {
+    const wasOpen = opened;
+    chatSocket = null;
+    if (chatOpenNow) {
+      /* Handshake refused (room full / chat just closed) or dropped:
+         stay polite and closed; the 30s state poll retries if still open. */
+      setChatClosed(wasOpen
+        ? "Chat connection closed. If Kamran is still live it will reopen here shortly."
+        : "The live room is full or chat just closed. Please try again shortly.");
+    }
+  });
+}
+function renderLiveState(state, reachable) {
+  const stateHost = document.getElementById("live-state");
+  const schedHost = document.getElementById("live-schedule");
+  const listenersEl = document.getElementById("chat-listeners");
+  if (!stateHost && !schedHost) return;
+  const onAir = reachable && backendOnAir(state);
+  const sched = reachable ? state.schedule : null;
+  const limit = reachable && Number(state.maxListeners) ? Number(state.maxListeners) : 399;
+  const inChat = reachable ? (Number(state.listenersInChat) || 0) : 0;
+  if (listenersEl) {
+    listenersEl.textContent = reachable
+      ? inChat + " in chat now · listener limit " + limit
+      : "Listener limit " + limit + " · live count unavailable while the backend is unreachable";
+  }
+  if (reachable && state.chatOpen && onAir) openChat(state);
+  else setChatClosed(!reachable
+    ? "Chat is closed — the backend is unreachable right now, so nothing is shown as live."
+    : "Chat opens when Kamran is live.");
   if (stateHost) {
     stateHost.innerHTML = "";
     const card = document.createElement("article");
@@ -304,21 +349,32 @@ async function renderLive() {
     tag.textContent = onAir ? "● ON AIR" : "OFF AIR";
     card.appendChild(tag);
     const h = document.createElement("h3");
-    h.textContent = onAir ? onAir.title : "Kamran is not live right now";
+    h.textContent = onAir ? (sched.title || "Kamran Live") : "Kamran is not live right now";
     card.appendChild(h);
     const meta = document.createElement("p"); meta.className = "meta";
     if (onAir) {
-      meta.textContent = ["Muhammad Kamran", "Urdu", "live until " + fmtWhen(onAir.scheduledEnd)].filter(Boolean).join(" · ");
+      meta.textContent = ["Muhammad Kamran", "Urdu", "live until " + fmtWhen(sched.endsAt),
+        inChat + " in chat · limit " + limit].filter(Boolean).join(" · ");
       card.appendChild(meta);
-      if (onAir.description) { const d = document.createElement("p"); d.textContent = onAir.description; card.appendChild(d); }
       const row = document.createElement("div"); row.className = "row";
-      const play = document.createElement("button");
-      play.className = "btn"; play.type = "button"; play.textContent = "Listen live";
-      play.addEventListener("click", () => playAudio(onAir.streamUrl, onAir.title + " (live)"));
-      row.appendChild(play); card.appendChild(row);
+      if (state.show.streamUrl) {
+        const play = document.createElement("button");
+        play.className = "btn"; play.type = "button"; play.textContent = "Listen live";
+        play.addEventListener("click", () => playAudio(state.show.streamUrl, (sched.title || "Kamran Live") + " (live)"));
+        row.appendChild(play);
+      } else {
+        const note = document.createElement("p"); note.className = "meta";
+        note.textContent = "Listen on the station player below.";
+        row.appendChild(note);
+      }
+      card.appendChild(row);
+    } else if (!reachable) {
+      meta.textContent = "The live backend is unreachable right now, so Radio96 shows OFF AIR and chat stays closed — nothing is faked in its place.";
+      card.appendChild(meta);
     } else {
-      meta.textContent = upcoming.length
-        ? "Next show: " + upcoming[0].title + " — " + fmtWhen(upcoming[0].scheduledStart)
+      meta.textContent = sched && sched.startsAt
+        ? "Next show: " + (sched.title || "Kamran Live") + " — " + fmtWhen(sched.startsAt)
+          + (sched.timezone ? " (" + sched.timezone + ")" : "")
         : "Next show time will be announced here once the schedule is set.";
       card.appendChild(meta);
     }
@@ -326,29 +382,37 @@ async function renderLive() {
   }
   if (schedHost) {
     schedHost.innerHTML = "";
-    const listed = shows.filter(s => s.status === "scheduled" || isOnAirShow(s))
-      .sort((a, b) => new Date(a.scheduledStart || 0) - new Date(b.scheduledStart || 0));
-    if (!listed.length) {
+    if (!reachable) {
+      const empty = document.createElement("div"); empty.className = "empty";
+      empty.textContent = "Schedule unavailable while the backend is unreachable.";
+      schedHost.appendChild(empty);
+    } else if (!sched || !sched.startsAt) {
       const empty = document.createElement("div"); empty.className = "empty";
       empty.textContent = "Schedule coming soon. Live show times will appear here once Kamran's schedule is set — no date is shown until it is real.";
       schedHost.appendChild(empty);
     } else {
       const grid = document.createElement("div"); grid.className = "grid";
-      listed.forEach(s => {
-        const card = document.createElement("article"); card.className = "card station";
-        const h = document.createElement("h3"); h.textContent = s.title; card.appendChild(h);
-        const meta = document.createElement("p"); meta.className = "meta";
-        meta.textContent = [fmtWhen(s.scheduledStart), s.scheduledEnd ? "to " + fmtWhen(s.scheduledEnd) : "", "Urdu"].filter(Boolean).join(" · ");
-        card.appendChild(meta);
-        const tag = document.createElement("span");
-        tag.className = isOnAirShow(s) ? "tag tag-live" : "tag";
-        tag.textContent = isOnAirShow(s) ? "● ON AIR" : "Scheduled";
-        card.appendChild(tag);
-        grid.appendChild(card);
-      });
+      const card = document.createElement("article"); card.className = "card station";
+      const h = document.createElement("h3"); h.textContent = sched.title || "Kamran Live"; card.appendChild(h);
+      const meta = document.createElement("p"); meta.className = "meta";
+      meta.textContent = [fmtWhen(sched.startsAt), sched.endsAt ? "to " + fmtWhen(sched.endsAt) : "",
+        sched.timezone || "", "Urdu"].filter(Boolean).join(" · ");
+      card.appendChild(meta);
+      const tag = document.createElement("span");
+      tag.className = onAir ? "tag tag-live" : "tag";
+      tag.textContent = onAir ? "● ON AIR" : "Scheduled";
+      card.appendChild(tag);
+      grid.appendChild(card);
       schedHost.appendChild(grid);
     }
   }
+}
+function renderLive() {
+  if (!document.getElementById("live-state") && !document.getElementById("live-schedule")) return;
+  pollBackend(async () => {
+    try { renderLiveState(await fetchBackendState(), true); }
+    catch { renderLiveState(null, false); }
+  });
 }
 
 
@@ -497,15 +561,34 @@ async function renderLibrary() {
   });
   const search = document.getElementById("library-search");
   if (search) search.addEventListener("input", renderBooks);
-  try {
-    const res = await fetch("library.json", { cache: "no-store" });
-    if (!res.ok) throw new Error("library load failed");
-    books = (await res.json()).books || [];
-  } catch {
-    host.innerHTML = '<div class="empty">The library catalogue could not be loaded. Nothing is faked in its place.</div>';
-    return;
-  }
-  renderBooks();
+  const sourceEl = document.getElementById("library-source");
+  let lastKey = null;
+  const applyBooks = (list, sourceText) => {
+    const key = JSON.stringify(list);
+    if (sourceEl) sourceEl.textContent = sourceText;
+    if (key === lastKey) return;
+    lastKey = key;
+    books = list;
+    renderBooks();
+  };
+  pollBackend(async () => {
+    try {
+      const state = await fetchBackendState();
+      const list = state.library && Array.isArray(state.library.books) ? state.library.books : [];
+      applyBooks(list, "Catalogue served by the Radio96 backend.");
+    } catch {
+      try {
+        const res = await fetch("library.json", { cache: "no-store" });
+        if (!res.ok) throw new Error("library load failed");
+        applyBooks((await res.json()).books || [],
+          "Backend unreachable — showing the cached catalogue. Nothing is faked in its place.");
+      } catch {
+        if (lastKey === null) {
+          host.innerHTML = '<div class="empty">The library catalogue could not be loaded. Nothing is faked in its place.</div>';
+        }
+      }
+    }
+  });
 }
 
 async function init() {

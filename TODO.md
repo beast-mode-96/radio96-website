@@ -17,3 +17,4 @@
 - [x] Caster.fm embed player on live.html (station radio96.ismyradio.com, off air honest); theme check allows only this external script (2026-12-24)
 - [ ] Backend-operated settings (core/backend-operations.md): backend serves live/library/episodes/stations state, website display only; static JSON is fallback only
 - [ ] Library catalogue from Google Drive via backend (core/library-backend.md); first Kamran book intake + consent
+- [x] Website wired to live backend (2026-12-24): live.html/app.js read GET /state on load + 30s poll (paused when tab hidden), OFF AIR/ON AIR badge + schedule announcement + listener count/limit 399, chat opens only when backend chatOpen (WS /room, display name, room-full polite message), library reads backend books first with library.json cached fallback, backend unreachable = fail-closed OFF AIR/chat closed. Local only, push pending (Noor). First real show/book/phone test still pending.
