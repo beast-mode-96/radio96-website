@@ -1103,7 +1103,7 @@ async function connectMicSocket(timeoutMs = 10000) {
   await new Promise((resolve, reject) => {
     let settled = false;
     const done = (fn, arg) => { if (!settled) { settled = true; clearTimeout(timer); fn(arg); } };
-    const timer = setTimeout(() => done(reject, new Error("Voice did not connect. Tap ON AIR again.")), 10000);
+    const timer = setTimeout(() => done(reject, new Error("Voice did not connect. Tap ON AIR again.")), timeoutMs);
     ws.addEventListener("open", () => {
       ws.send(JSON.stringify({ type: "hello", mime: micMime }));
     }, { once: true });
@@ -1165,12 +1165,18 @@ function recordMicSegment() {
 }
 async function startMic() {
   micMime = pickMicMime();
-  if (!micMime || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+  if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     throw new Error("Please open in Chrome.");
   }
   micStatus("Tap Allow…");
   const micPromise = navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  }).catch(e => {
+    // Some desktops reject the extra audio settings; plain mic still works.
+    if (e && (e.name === "OverconstrainedError" || e.name === "NotFoundError")) {
+      return navigator.mediaDevices.getUserMedia({ audio: true });
+    }
+    throw e;
   });
   let micTimedOut = false;
   micPromise.then(stream => {
@@ -1185,8 +1191,23 @@ async function startMic() {
       }, 20000)),
     ]);
   } catch (e) {
-    micStatus("Microphone off. Tap Allow, then ON AIR again.");
-    throw new Error((e && e.message) || "Microphone off. Tap Allow, then ON AIR again.");
+    const plain = e && e.name === "NotAllowedError"
+      ? "Microphone blocked. Allow it, then tap ON AIR."
+      : e && (e.name === "NotFoundError" || e.name === "OverconstrainedError")
+        ? "No microphone found on this device."
+        : (e && e.message) || "Microphone off. Tap Allow, then ON AIR again.";
+    micStatus(plain);
+    throw new Error(plain);
+  }
+  if (!micMime) {
+    // Browser picks its own audio format (e.g. Safari): read it back so
+    // listeners are told the right format.
+    try { micMime = new MediaRecorder(micStream).mimeType || ""; } catch { micMime = ""; }
+    if (!micMime) {
+      micStream.getTracks().forEach(t => t.stop()); micStream = null;
+      micStatus("Please open in Chrome.");
+      throw new Error("Please open in Chrome.");
+    }
   }
   micStopping = false;
   micReconnects = 0;

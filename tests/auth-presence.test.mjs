@@ -13,8 +13,8 @@ test("all 8 pages carry auth nav + cache-busted assets", () => {
   for (const p of pages) {
     const html = readFileSync(join(web, p), "utf8");
     assert.ok(html.includes('id="auth-nav"'), p);
-    assert.ok(html.includes("app.js?v=20261224n"), p);
-    assert.ok(html.includes("theme.css?v=20261224n"), p);
+    assert.ok(html.includes("app.js?v=20261224o"), p);
+    assert.ok(html.includes("theme.css?v=20261224o"), p);
   }
 });
 
