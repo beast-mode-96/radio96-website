@@ -23,15 +23,27 @@ test("all 11 admin write buttons are enabled in HTML (never look dead)", () => {
 test("buttons stay enabled in JS; no-token click explains and focuses token", () => {
   assert.ok(!/el\.disabled = !enabled/.test(app));
   assert.ok(!/chatOpenBtn\.disabled = !state/.test(app));
-  assert.ok(app.includes("Enter the host token first. Nothing was sent."));
-  assert.ok(app.includes("input.scrollIntoView"));
-  assert.ok(app.includes("input.focus()"));
+  assert.ok(app.includes("Login with fingerprint first."));
+  assert.ok(app.includes("btn.scrollIntoView"));
+  assert.ok(app.includes("btn.focus()"));
   // every write handler is token-guarded before sending
   assert.ok((app.match(/requireAdminToken\(\)/g) || []).length >= 9);
 });
 
 test("chat explains ON AIR rule; wrong token shows clear 401 message", () => {
   assert.ok(app.includes("Chat opens only while ON AIR"));
-  assert.ok(app.includes("host token rejected by the backend (401)"));
-  assert.ok(admin.includes("app.js?v=20261224f"));
+  assert.ok(app.includes("login rejected by the backend (401)"));
+  assert.ok(admin.includes("app.js?v=20261224g"));
+});
+
+test("easy fingerprint login buttons present, token is collapsed fallback", () => {
+  assert.ok(admin.includes('id="admin-register"'));
+  assert.ok(admin.includes('id="admin-login"'));
+  assert.ok(admin.includes("Register host fingerprint (Kamran)"));
+  assert.ok(admin.includes("Login with fingerprint"));
+  assert.ok(admin.includes("<details>"));
+  assert.ok(app.includes("navigator.credentials.create"));
+  assert.ok(app.includes("navigator.credentials.get"));
+  assert.ok(!/localStorage\.setItem\([^)]*adminSession/.test(app));
+  assert.ok(!/sessionStorage\.setItem\([^)]*adminSession/.test(app));
 });

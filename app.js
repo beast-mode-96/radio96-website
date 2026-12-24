@@ -626,6 +626,8 @@ async function renderLibrary() {
    cannot be built from this page. Fail-closed: backend unreachable means
    state unknown, chat stays closed, actions report the error plainly. */
 let adminTokenMemory = "";
+let adminSessionMemory = ""; // fingerprint session, page memory only
+function adminAuthValue() { return adminSessionMemory || adminTokenMemory; }
 let adminLastState = null;
 const ADMIN_WRITE_BUTTONS = ["admin-listeners-refresh", "admin-onair", "admin-offair", "admin-sched-set",
   "admin-sched-clear", "admin-chat-open", "admin-chat-close", "admin-limit-set",
@@ -641,10 +643,10 @@ function syncAdminWriteButtons() {
   });
 }
 function requireAdminToken() {
-  if (adminTokenMemory.trim().length > 0) return true;
-  adminResult("Enter the host token first. Nothing was sent.");
-  const input = document.getElementById("admin-token");
-  if (input) { input.scrollIntoView({ behavior: "smooth", block: "center" }); input.focus(); }
+  if (adminAuthValue().trim().length > 0) return true;
+  adminResult("Login with fingerprint first. Tap the big Login button at the top. Nothing was sent.");
+  const btn = document.getElementById("admin-login");
+  if (btn) { btn.scrollIntoView({ behavior: "smooth", block: "center" }); btn.focus(); }
   return false;
 }
 function adminWallToIso(value, timezone) {
@@ -678,15 +680,15 @@ function adminResult(text) {
   if (el) el.textContent = text;
 }
 async function adminPost(path, body) {
-  if (!adminTokenMemory) throw new Error("Enter the host token first. Nothing was sent.");
+  if (!adminAuthValue()) throw new Error("Login with fingerprint first. Nothing was sent.");
   const { res, data } = await fetchJsonTimeout(BACKEND_URL + path, 8000, {
     method: "POST",
-    headers: { "authorization": "Bearer " + adminTokenMemory, "content-type": "application/json" },
+    headers: { "authorization": "Bearer " + adminAuthValue(), "content-type": "application/json" },
     body: JSON.stringify(body || {}),
   });
   if (!res.ok || !data || data.ok !== true) {
     const detail = res.status === 401
-      ? "host token rejected by the backend (401). Check the token and try again"
+      ? "login rejected by the backend (401). Tap Login with fingerprint and try again"
       : data && Array.isArray(data.errors) ? data.errors.join("; ")
       : data && data.error ? data.error : "backend returned " + res.status;
     throw new Error(detail);
@@ -769,12 +771,12 @@ async function adminAction(label, fn) {
 async function refreshAdminListeners() {
   const host = document.getElementById("admin-listeners");
   if (!host) return;
-  if (!requireAdminToken()) { host.textContent = "Enter the host token first, then refresh to see who is listening now. Nothing was sent."; return; }
+  if (!requireAdminToken()) { host.textContent = "Login with fingerprint first, then refresh to see who is listening now. Nothing was sent."; return; }
   try {
     const { res, data } = await fetchJsonTimeout(BACKEND_URL + "/admin/listeners", 8000, {
-      headers: { "authorization": "Bearer " + adminTokenMemory },
+      headers: { "authorization": "Bearer " + adminAuthValue() },
     });
-    if (!res.ok || !data || data.ok !== true) throw new Error(res.status === 401 ? "host token rejected by the backend (401). Check the token and try again" : data && data.error ? data.error : "backend returned " + res.status);
+    if (!res.ok || !data || data.ok !== true) throw new Error(res.status === 401 ? "login rejected by the backend (401). Tap Login with fingerprint and try again" : data && data.error ? data.error : "backend returned " + res.status);
     host.innerHTML = "";
     if (!data.listeners.length) {
       host.textContent = "No signed-in listeners right now (0 / " + data.maxListeners + "). Today: " + (data.dailyListeners ?? 0) + " / " + (data.dailyCapacity ?? 400) + " unique listeners (" + (data.dailyDate || "") + ", Asia/Karachi). Names appear here live only and are not stored.";
@@ -793,6 +795,110 @@ async function refreshAdminListeners() {
     host.textContent = "Listeners list failed: " + (e && e.message ? e.message : "backend unreachable") + ". Nothing was faked.";
   }
 }
+
+/* Easy fingerprint login (WebAuthn passkey). Private key never leaves the
+   phone; backend stores only the public key. Session lives in page memory. */
+function b64urlToBytes(str) {
+  const pad = str.length % 4 ? "=".repeat(4 - (str.length % 4)) : "";
+  const bin = atob(str.replace(/-/g, "+").replace(/_/g, "/") + pad);
+  return Uint8Array.from(bin, c => c.charCodeAt(0));
+}
+function bytesToB64url(buf) {
+  let bin = "";
+  new Uint8Array(buf).forEach(c => { bin += String.fromCharCode(c); });
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+async function adminAuthPost(path, body) {
+  const headers = { "content-type": "application/json" };
+  if (adminAuthValue()) headers.authorization = "Bearer " + adminAuthValue();
+  const { res, data } = await fetchJsonTimeout(BACKEND_URL + path, 15000, {
+    method: "POST", headers, body: JSON.stringify(body || {}),
+  });
+  if (!res.ok || !data || data.ok !== true) {
+    throw new Error(data && data.error ? data.error : "backend returned " + res.status);
+  }
+  return data;
+}
+function passkeySupported() {
+  return typeof window !== "undefined" && !!window.PublicKeyCredential && !!navigator.credentials;
+}
+async function refreshAdminAuthStatus() {
+  const el = document.getElementById("admin-auth-status");
+  if (!el) return;
+  if (!passkeySupported()) {
+    el.textContent = "This browser does not support fingerprint login. Open this page in Chrome on your phone.";
+    return;
+  }
+  try {
+    const { res, data } = await fetchJsonTimeout(BACKEND_URL + "/admin/auth/status", 8000);
+    if (!res.ok || !data || data.ok !== true) throw new Error("status failed");
+    el.textContent = adminSessionMemory
+      ? "You are logged in with fingerprint. All buttons below will work."
+      : data.registered
+        ? "Kamran fingerprint is registered. Kamran: tap Login with fingerprint."
+        : data.registrationOpen
+          ? "Kamran: tap Register host fingerprint now, on your own phone, and touch your fingerprint."
+          : "Registration is closed. Noor will open it when Kamran is ready.";
+  } catch {
+    el.textContent = "Backend unreachable — fingerprint login cannot be checked right now.";
+  }
+}
+async function registerFingerprint() {
+  if (!passkeySupported()) return adminResult("Fingerprint login is not supported in this browser. Open in Chrome on your phone.");
+  try {
+    adminResult("Registering… touch your fingerprint when the phone asks.");
+    const o = await adminAuthPost("/admin/auth/register/options", {});
+    const cred = await navigator.credentials.create({ publicKey: {
+      challenge: b64urlToBytes(o.challenge),
+      rp: o.rp,
+      user: { id: new TextEncoder().encode(o.user.id), name: o.user.name, displayName: o.user.displayName },
+      pubKeyCredParams: o.pubKeyCredParams,
+      authenticatorSelection: o.authenticatorSelection,
+      attestation: o.attestation,
+      timeout: o.timeout,
+      excludeCredentials: (o.excludeCredentials || []).map(c => ({ type: c.type, id: b64urlToBytes(c.id) })),
+    }});
+    const data = await adminAuthPost("/admin/auth/register/verify", {
+      id: bytesToB64url(cred.rawId),
+      response: {
+        clientDataJSON: bytesToB64url(cred.response.clientDataJSON),
+        attestationObject: bytesToB64url(cred.response.attestationObject),
+      },
+    });
+    adminSessionMemory = data.session || "";
+    adminResult("Done. Kamran fingerprint registered and logged in. All buttons below will work.");
+  } catch (e) {
+    adminResult("Register failed: " + (e && e.message ? e.message : "cancelled") + ". Tap Register fingerprint and try again.");
+  }
+  refreshAdminAuthStatus();
+}
+async function loginFingerprint() {
+  if (!passkeySupported()) return adminResult("Fingerprint login is not supported in this browser. Open in Chrome on your phone.");
+  try {
+    adminResult("Logging in… touch your fingerprint when the phone asks.");
+    const o = await adminAuthPost("/admin/auth/login/options", {});
+    const cred = await navigator.credentials.get({ publicKey: {
+      challenge: b64urlToBytes(o.challenge),
+      rpId: o.rpId,
+      allowCredentials: (o.allowCredentials || []).map(c => ({ type: c.type, id: b64urlToBytes(c.id) })),
+      userVerification: o.userVerification,
+      timeout: o.timeout,
+    }});
+    const data = await adminAuthPost("/admin/auth/login/verify", {
+      id: bytesToB64url(cred.rawId),
+      response: {
+        clientDataJSON: bytesToB64url(cred.response.clientDataJSON),
+        authenticatorData: bytesToB64url(cred.response.authenticatorData),
+        signature: bytesToB64url(cred.response.signature),
+      },
+    });
+    adminSessionMemory = data.session || "";
+    adminResult("Done. You are logged in with fingerprint. All buttons below will work.");
+  } catch (e) {
+    adminResult("Login failed: " + (e && e.message ? e.message : "cancelled") + ". If this is the first time, tap Register fingerprint.");
+  }
+  refreshAdminAuthStatus();
+}
 function initAdmin() {
   if (!document.getElementById("admin-root")) return;
   const tokenInput = document.getElementById("admin-token");
@@ -807,6 +913,9 @@ function initAdmin() {
     adminResult("Host token cleared from this page's memory.");
   });
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener("click", fn); };
+  on("admin-register", registerFingerprint);
+  on("admin-login", loginFingerprint);
+  refreshAdminAuthStatus();
   on("admin-listeners-refresh", refreshAdminListeners);
   on("admin-refresh", async () => {
     const state = await refreshAdminState();
@@ -881,7 +990,7 @@ function initAdmin() {
   on("admin-mod-remove", moderate("ban", "Remove"));
   syncAdminWriteButtons();
   refreshAdminState().then(state => adminResult(state
-    ? "Backend connected. Enter the host token, then operate from here."
+    ? "Backend connected. Tap Login with fingerprint, then operate from here."
     : "Backend unreachable — state unknown, treated as OFF AIR, chat closed."));
 }
 if (typeof window !== "undefined") {

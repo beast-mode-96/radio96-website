@@ -13,8 +13,8 @@ test("all 8 pages carry auth nav + cache-busted assets", () => {
   for (const p of pages) {
     const html = readFileSync(join(web, p), "utf8");
     assert.ok(html.includes('id="auth-nav"'), p);
-    assert.ok(html.includes("app.js?v=20261224f"), p);
-    assert.ok(html.includes("theme.css?v=20261224f"), p);
+    assert.ok(html.includes("app.js?v=20261224g"), p);
+    assert.ok(html.includes("theme.css?v=20261224g"), p);
   }
 });
 
@@ -47,5 +47,5 @@ test("admin listeners section present, token-gated button", () => {
   assert.ok(admin.includes('id="admin-listeners"'));
   assert.ok(admin.includes('id="admin-listeners-refresh"'));
   assert.ok(app.includes('"admin-listeners-refresh"'));
-  assert.ok(app.includes('authorization": "Bearer " + adminTokenMemory'));
+  assert.ok(app.includes('authorization": "Bearer " + adminAuthValue()'));
 });
