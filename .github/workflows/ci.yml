@@ -1,0 +1,20 @@
+name: Radio96 website CI
+on: [push, pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: One theme, no inline style, navbar and footer on every page
+        run: |
+          fail=0
+          for page in *.html; do
+            grep -q 'href="theme.css"' "$page" || { echo "$page: theme.css not linked"; fail=1; }
+            grep -qi '<style' "$page" && { echo "$page: style block found"; fail=1; }
+            grep -q ' style=' "$page" && { echo "$page: inline style found"; fail=1; }
+            grep -q 'class="nav"' "$page" || { echo "$page: navbar missing"; fail=1; }
+            grep -q '<footer>' "$page" || { echo "$page: footer missing"; fail=1; }
+          done
+          exit $fail
+      - name: JavaScript syntax
+        run: node --check app.js
