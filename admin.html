@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Backend Admin — Radio96</title>
 <meta name="description" content="Radio96 backend admin. Operator only.">
-<link rel="stylesheet" href="theme.css?v=20261224h">
+<link rel="stylesheet" href="theme.css?v=20261224i">
 </head>
 <body data-page="admin">
 <header class="nav"><div class="nav-in">
@@ -20,18 +20,11 @@
 <div class="card station admin-card">
 <h3>Host login — Kamran fingerprint</h3>
 <p class="meta" id="admin-auth-status">Checking fingerprint login…</p>
-<div class="row">
+<div class="row" id="admin-auth-row">
 <button class="btn btn-big" id="admin-register" type="button">Register host fingerprint (Kamran)</button>
 <button class="btn btn-big" id="admin-login" type="button">Login with fingerprint (Kamran)</button>
 </div>
-<p class="meta">Kamran: open this page on your own phone. First time tap Register host fingerprint and touch your fingerprint. After that, tap Login with fingerprint to go ON AIR and open chat. No key to type. Your fingerprint never leaves your phone.</p>
-<details>
-<summary>Backup: host token</summary>
-<p class="meta">Only if fingerprint does not work. It stays in this page's memory only — never saved on this device.</p>
-<label class="admin-label" for="admin-token">Host token</label>
-<input class="admin-input" id="admin-token" type="password" autocomplete="off" placeholder="Host token">
-<div class="row"><button class="btn btn-ghost" id="admin-token-clear" type="button">Clear token</button></div>
-</details>
+<p class="meta">Kamran: open this page on your own phone. First time tap Register host fingerprint and touch your fingerprint — after that one-time registration the Register button disappears. Then tap Login with fingerprint; after login only the ON AIR / OFF AIR button remains. No key to type. Your fingerprint never leaves your phone.</p>
 <p class="meta" id="admin-result" aria-live="polite">Loading backend state…</p>
 </div>
 </section>
@@ -45,6 +38,14 @@
 </section>
 <details>
 <summary>Settings</summary>
+<p class="meta"><button class="btn btn-ghost" id="admin-logout" type="button">Logout</button></p>
+<details>
+<summary>Backup: host token</summary>
+<p class="meta">Only if fingerprint does not work. It stays in this page's memory only — never saved on this device.</p>
+<label class="admin-label" for="admin-token">Host token</label>
+<input class="admin-input" id="admin-token" type="password" autocomplete="off" placeholder="Host token">
+<div class="row"><button class="btn btn-ghost" id="admin-token-clear" type="button">Clear token</button></div>
+</details>
 <section>
 <h2>Current state</h2>
 <div class="card station admin-card">
@@ -159,6 +160,6 @@
 <label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="0.8"></label>
 <audio id="audio" preload="none"></audio>
 </div></div>
-<script src="app.js?v=20261224h"></script>
+<script src="app.js?v=20261224i"></script>
 </body>
 </html>

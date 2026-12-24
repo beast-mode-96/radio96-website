@@ -33,7 +33,7 @@ test("buttons stay enabled in JS; no-token click explains and focuses token", ()
 test("chat explains ON AIR rule; wrong token shows clear 401 message", () => {
   assert.ok(app.includes("Chat opens only while ON AIR"));
   assert.ok(app.includes("login rejected by the backend (401)"));
-  assert.ok(admin.includes("app.js?v=20261224h"));
+  assert.ok(admin.includes("app.js?v=20261224i"));
 });
 
 test("easy fingerprint login buttons present, token is collapsed fallback", () => {
@@ -54,4 +54,52 @@ test("one big ON AIR/OFF AIR toggle, settings collapsed", () => {
   assert.ok(app.includes("oneButtonOnAirPayload"));
   assert.ok(app.includes('toggleBtn.textContent = state.onAir ? "OFF AIR" : "ON AIR"'));
   assert.ok(app.includes("host pressed ON AIR"));
+});
+
+test("one-time registration: Register gone when registered, Login gone after login, only toggle remains", async () => {
+  const vm = await import("node:vm");
+  // Extract the pure decision + removal helpers and run them on a fake DOM.
+  const grab = (name) => {
+    const m = app.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`));
+    assert.ok(m, name); return m[0];
+  };
+  const els = {};
+  const mk = (id) => (els[id] = { id, removed: false, remove() { this.removed = true; delete els[this.id]; } });
+  mk("admin-register"); mk("admin-login"); mk("admin-toggle");
+  const row = { children: [], appendChild(c) { this.children.push(c); els[c.id] = c; } };
+  els["admin-auth-row"] = row;
+  const ctx = vm.createContext({
+    document: { getElementById: (id) => els[id] || null },
+    adminSessionMemory: "", adminAuthStatusMemory: null, detachedAdminLoginButton: null,
+  });
+  vm.runInContext([grab("registerButtonAction"), grab("removeRegisterButton"),
+    grab("removeLoginButton"), grab("restoreLoginButton"), grab("applyAdminAuthStatus")].join("\n"), ctx);
+  // Not registered, window closed: register stays, click explains (no dead button)
+  assert.equal(ctx.registerButtonAction({ registered: false, registrationOpen: false }), "closed");
+  assert.equal(ctx.registerButtonAction({ registered: false, registrationOpen: true }), "register");
+  assert.ok(app.includes("Registration opens when Noor enables it. Nothing was sent"));
+  ctx.applyAdminAuthStatus({ registered: false, registrationOpen: false });
+  assert.ok(els["admin-register"], "register visible before registration");
+  // Registered: Register button removed completely, Login + toggle remain
+  assert.equal(ctx.registerButtonAction({ registered: true, registrationOpen: false }), "gone");
+  ctx.applyAdminAuthStatus({ registered: true, registrationOpen: false });
+  assert.equal(els["admin-register"], undefined, "register gone after registration");
+  assert.ok(els["admin-login"] && els["admin-toggle"]);
+  // Logged in: Login also gone, only the one toggle remains
+  ctx.adminSessionMemory = "session";
+  ctx.applyAdminAuthStatus({ registered: true, registrationOpen: false });
+  assert.equal(els["admin-login"], undefined, "login gone after login");
+  assert.ok(els["admin-toggle"], "only ON AIR/OFF AIR toggle remains");
+  // Logout restores Login only; Register stays gone
+  ctx.adminSessionMemory = "";
+  ctx.restoreLoginButton();
+  assert.ok(els["admin-login"], "login back after logout");
+  assert.equal(els["admin-register"], undefined, "register stays gone after logout");
+  // In-page success paths hide immediately, no reload
+  assert.ok(app.includes("removeRegisterButton(); removeLoginButton();"));
+  // Logout is a small button inside collapsed Settings only
+  const settingsAt = admin.indexOf("<summary>Settings</summary>");
+  const logoutAt = admin.indexOf('id="admin-logout"');
+  assert.ok(settingsAt > -1 && logoutAt > settingsAt, "logout inside Settings");
+  assert.ok(admin.includes('id="admin-auth-row"'));
 });

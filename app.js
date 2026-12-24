@@ -627,6 +627,8 @@ async function renderLibrary() {
    state unknown, chat stays closed, actions report the error plainly. */
 let adminTokenMemory = "";
 let adminSessionMemory = ""; // fingerprint session, page memory only
+let adminAuthStatusMemory = null; // last /admin/auth/status, page memory only
+let detachedAdminLoginButton = null; // removed from screen after login, kept only so Logout can restore it
 function adminAuthValue() { return adminSessionMemory || adminTokenMemory; }
 let adminLastState = null;
 const ADMIN_WRITE_BUTTONS = ["admin-listeners-refresh", "admin-onair", "admin-offair", "admin-sched-set",
@@ -828,6 +830,41 @@ async function adminAuthPost(path, body) {
 function passkeySupported() {
   return typeof window !== "undefined" && !!window.PublicKeyCredential && !!navigator.credentials;
 }
+/* One-button screen (Sultan 2026-12-24 16:55): after Kamran's one-time
+   registration the Register button is GONE (removed, not disabled); after
+   login the Login button is also GONE. Only status, listeners count and
+   the one ON AIR / OFF AIR toggle remain, Settings collapsed below. */
+function registerButtonAction(status) {
+  if (!status) return "check";
+  if (status.registered) return "gone";
+  return status.registrationOpen ? "register" : "closed";
+}
+function removeRegisterButton() {
+  const btn = document.getElementById("admin-register");
+  if (btn) btn.remove();
+}
+function removeLoginButton() {
+  const btn = document.getElementById("admin-login");
+  if (btn) { detachedAdminLoginButton = btn; btn.remove(); }
+}
+function restoreLoginButton() {
+  const row = document.getElementById("admin-auth-row");
+  if (row && detachedAdminLoginButton && !document.getElementById("admin-login")) {
+    row.appendChild(detachedAdminLoginButton);
+  }
+}
+function applyAdminAuthStatus(data) {
+  adminAuthStatusMemory = data || null;
+  if (registerButtonAction(data) === "gone") removeRegisterButton();
+  if (adminSessionMemory) { removeRegisterButton(); removeLoginButton(); }
+  return registerButtonAction(data);
+}
+async function fetchAdminAuthStatus() {
+  const { res, data } = await fetchJsonTimeout(BACKEND_URL + "/admin/auth/status", 8000);
+  if (!res.ok || !data || data.ok !== true) throw new Error("status failed");
+  applyAdminAuthStatus(data);
+  return data;
+}
 async function refreshAdminAuthStatus() {
   const el = document.getElementById("admin-auth-status");
   if (!el) return;
@@ -836,22 +873,31 @@ async function refreshAdminAuthStatus() {
     return;
   }
   try {
-    const { res, data } = await fetchJsonTimeout(BACKEND_URL + "/admin/auth/status", 8000);
-    if (!res.ok || !data || data.ok !== true) throw new Error("status failed");
+    const data = await fetchAdminAuthStatus();
     el.textContent = adminSessionMemory
-      ? "You are logged in with fingerprint. All buttons below will work."
+      ? "Logged in with fingerprint."
       : data.registered
         ? "Kamran fingerprint is registered. Kamran: tap Login with fingerprint."
         : data.registrationOpen
           ? "Kamran: tap Register host fingerprint now, on your own phone, and touch your fingerprint."
-          : "Registration is closed. Noor will open it when Kamran is ready.";
+          : "Registration opens when Noor enables it. Kamran: wait for Noor to open it, then tap Register host fingerprint.";
   } catch {
     el.textContent = "Backend unreachable — fingerprint login cannot be checked right now.";
   }
 }
+function logoutFingerprint() {
+  adminSessionMemory = "";
+  restoreLoginButton();
+  adminResult("Logged out. Tap Login with fingerprint to log in again.");
+  refreshAdminAuthStatus();
+}
 async function registerFingerprint() {
   if (!passkeySupported()) return adminResult("Fingerprint login is not supported in this browser. Open in Chrome on your phone.");
   try {
+    const status = await fetchAdminAuthStatus();
+    const action = registerButtonAction(status);
+    if (action === "gone") return adminResult("Kamran fingerprint is already registered. Tap Login with fingerprint.");
+    if (action === "closed") return adminResult("Registration opens when Noor enables it. Nothing was sent — wait for Noor to open it, then tap Register host fingerprint.");
     adminResult("Registering… touch your fingerprint when the phone asks.");
     const o = await adminAuthPost("/admin/auth/register/options", {});
     const cred = await navigator.credentials.create({ publicKey: {
@@ -872,7 +918,8 @@ async function registerFingerprint() {
       },
     });
     adminSessionMemory = data.session || "";
-    adminResult("Done. Kamran fingerprint registered and logged in. All buttons below will work.");
+    removeRegisterButton(); removeLoginButton();
+    adminResult("Done. Kamran fingerprint registered and logged in.");
   } catch (e) {
     adminResult("Register failed: " + (e && e.message ? e.message : "cancelled") + ". Tap Register fingerprint and try again.");
   }
@@ -899,9 +946,10 @@ async function loginFingerprint() {
       },
     });
     adminSessionMemory = data.session || "";
-    adminResult("Done. You are logged in with fingerprint. All buttons below will work.");
+    removeRegisterButton(); removeLoginButton();
+    adminResult("Done. You are logged in with fingerprint.");
   } catch (e) {
-    adminResult("Login failed: " + (e && e.message ? e.message : "cancelled") + ". If this is the first time, tap Register fingerprint.");
+    adminResult("Login failed: " + (e && e.message ? e.message : "cancelled") + (adminAuthStatusMemory && adminAuthStatusMemory.registered ? ". Tap Login with fingerprint and try again." : ". If this is the first time, tap Register host fingerprint."));
   }
   refreshAdminAuthStatus();
 }
@@ -948,6 +996,7 @@ function initAdmin() {
   on("admin-toggle", toggleOnAir);
   on("admin-register", registerFingerprint);
   on("admin-login", loginFingerprint);
+  on("admin-logout", logoutFingerprint);
   refreshAdminAuthStatus();
   on("admin-listeners-refresh", refreshAdminListeners);
   on("admin-refresh", async () => {
@@ -1027,7 +1076,7 @@ function initAdmin() {
     : "Backend unreachable — state unknown, treated as OFF AIR, chat closed."));
 }
 if (typeof window !== "undefined") {
-  window.Radio96Admin = { buildAdminOnAirPayload, validateAdminLimit, adminWallToIso, renderAdminState, oneButtonOnAirPayload };
+  window.Radio96Admin = { buildAdminOnAirPayload, validateAdminLimit, adminWallToIso, renderAdminState, oneButtonOnAirPayload, registerButtonAction };
 }
 
 
