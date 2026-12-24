@@ -59,9 +59,11 @@ function renderList() {
   host.innerHTML = "";
   if (!list.length) {
     const empty = document.createElement("div"); empty.className = "empty";
-    empty.textContent = document.body.dataset.page === "favourites"
-      ? "No favourites yet. Tap ☆ Favourite on any station — it stays on this device only."
-      : "No stations match. Legal stations appear here only after licence proof is verified.";
+    empty.textContent = q
+      ? `No results for "${q}". Try another search.`
+      : document.body.dataset.page === "favourites"
+        ? "No favourites yet. Tap ☆ Favourite on any station — it stays on this device only."
+        : "No stations match. Legal stations appear here only after licence proof is verified.";
     host.appendChild(empty); return;
   }
   const grid = document.createElement("div"); grid.className = "grid";
@@ -103,8 +105,12 @@ function wirePlayer() {
 /* Podcast: Kamran's Urdu podcast, his real voice only. An episode is playable
    only when published with recorded broadcast consent — same gate as core. */
 function isPlayableEpisode(e) {
-  return e.status === "published" && typeof e.audioFile === "string" && e.audioFile.length > 0
-    && e.consent && e.consent.date && e.consent.scope && e.voiceType === "real";
+  // Mirror core gate, stricter on the file: HTTPS audio only, never http
+  // or a bare local path, and consent scope must name Radio96/broadcast.
+  return e.status === "published" && typeof e.audioFile === "string"
+    && e.audioFile.startsWith("https://")
+    && e.consent && e.consent.date && e.consent.scope
+    && /radio96|broadcast/i.test(e.consent.scope) && e.voiceType === "real";
 }
 function episodeCard(e) {
   const card = document.createElement("article");
@@ -444,8 +450,19 @@ function isPublishedBook(b) {
   const hasPdf = typeof b.pdfUrl === "string" && b.pdfUrl.startsWith("https://");
   const hasAudio = chapters.length > 0 && b.voiceType === "real"
     && chapters.every(c => c && typeof c.audioUrl === "string" && c.audioUrl.startsWith("https://"));
-  return b.status === "published" && b.licence && b.licence.basis && b.licence.proof
-    && (hasPdf || hasAudio);
+  if (!(b.status === "published" && b.licence && b.licence.basis && b.licence.proof
+    && (hasPdf || hasAudio))) return false;
+  // Mirror core/validate_library.py: a kamran-own book also needs Kamran's
+  // recorded consent — real non-future date + scope naming Radio96/library.
+  if (b.licence.basis === "kamran-own") {
+    const d = b.licence.consentDate;
+    const scope = b.licence.consentScope;
+    if (typeof d !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+    const parsed = new Date(d + "T00:00:00Z");
+    if (Number.isNaN(parsed.getTime()) || parsed > new Date()) return false;
+    if (typeof scope !== "string" || !/radio96|library/i.test(scope)) return false;
+  }
+  return true;
 }
 function fmtDuration(sec) {
   if (!sec) return "";
@@ -543,9 +560,13 @@ function renderBooks() {
   host.innerHTML = "";
   if (!list.length) {
     const empty = document.createElement("div"); empty.className = "empty";
-    empty.textContent = books.filter(isPublishedBook).length
-      ? "No books match. Try another search or filter."
-      : "The library is empty for now. Kamran's audio books and PDF books will appear here once each book's licence or consent is recorded — nothing is listed before it is cleared.";
+    empty.textContent = q
+      ? `No results for "${q}". Try another search.`
+      : libraryFilter !== "all" && books.filter(isPublishedBook).length
+        ? "No books match this filter. Try another filter."
+        : books.filter(isPublishedBook).length
+          ? "No books match. Try another search or filter."
+          : "The library is empty for now. Kamran's audio books and PDF books will appear here once each book's licence or consent is recorded — nothing is listed before it is cleared.";
     host.appendChild(empty); return;
   }
   const grid = document.createElement("div"); grid.className = "grid";
@@ -606,6 +627,16 @@ async function renderLibrary() {
    state unknown, chat stays closed, actions report the error plainly. */
 let adminTokenMemory = "";
 let adminLastState = null;
+const ADMIN_WRITE_BUTTONS = ["admin-onair", "admin-offair", "admin-sched-set",
+  "admin-sched-clear", "admin-limit-set", "admin-mod-mute", "admin-mod-unmute",
+  "admin-mod-remove"];
+function syncAdminWriteButtons() {
+  const enabled = adminTokenMemory.trim().length > 0;
+  ADMIN_WRITE_BUTTONS.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = !enabled;
+  });
+}
 function adminWallToIso(value, timezone) {
   if (!value) return "";
   // Pakistan has no daylight saving: Asia/Karachi is always UTC+05:00.
@@ -723,10 +754,14 @@ async function adminAction(label, fn) {
 function initAdmin() {
   if (!document.getElementById("admin-root")) return;
   const tokenInput = document.getElementById("admin-token");
-  if (tokenInput) tokenInput.addEventListener("input", () => { adminTokenMemory = tokenInput.value; });
+  if (tokenInput) tokenInput.addEventListener("input", () => {
+    adminTokenMemory = tokenInput.value;
+    syncAdminWriteButtons();
+  });
   const clear = document.getElementById("admin-token-clear");
   if (clear) clear.addEventListener("click", () => {
     adminTokenMemory = ""; if (tokenInput) tokenInput.value = "";
+    syncAdminWriteButtons();
     adminResult("Host token cleared from this page's memory.");
   });
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener("click", fn); };
@@ -789,6 +824,7 @@ function initAdmin() {
   on("admin-mod-mute", moderate("mute", "Mute"));
   on("admin-mod-unmute", moderate("unmute", "Unmute"));
   on("admin-mod-remove", moderate("ban", "Remove"));
+  syncAdminWriteButtons();
   refreshAdminState().then(state => adminResult(state
     ? "Backend connected. Enter the host token, then operate from here."
     : "Backend unreachable — state unknown, treated as OFF AIR, chat closed."));

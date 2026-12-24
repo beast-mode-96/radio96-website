@@ -3,7 +3,7 @@
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.55;padding-bottom:118px}
 a{color:var(--accent2);text-decoration:none}a:hover{text-decoration:underline}
-.nav{position:sticky;top:0;background:rgba(7,13,24,.94);border-bottom:1px solid var(--border);z-index:20}
+.nav{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--border);z-index:20}
 .nav-in{max-width:1080px;margin:0 auto;padding:14px 20px;display:flex;align-items:center;gap:18px}
 .brand{font-weight:800;font-size:20px;color:var(--text)}
 .brand span{color:var(--accent)}
@@ -37,7 +37,7 @@ h2{font-size:28px;margin:0 0 8px}
 .empty{border:1px dashed var(--border);border-radius:16px;padding:28px;text-align:center;color:var(--muted)}
 .notice{border:1px solid var(--accent);border-radius:14px;padding:16px 18px;color:var(--muted);background:var(--panel)}
 .notice b{color:var(--text)}
-.player{position:fixed;left:0;right:0;bottom:0;background:rgba(14,25,48,.97);border-top:1px solid var(--border);z-index:30}
+.player{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--border);z-index:30}
 .player-in{max-width:1080px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .player .now{min-width:180px;flex:1}
 .player .now b{display:block}
@@ -56,8 +56,10 @@ footer{border-top:1px solid var(--border);color:var(--muted);padding:28px 0;font
 .tag-live{color:#fff;background:#c0392b;border-color:#c0392b;font-weight:700}
 .tag-off{color:var(--muted)}
 .live-state{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
-.chat-row{align-items:center}
-.chat-row input[type="text"]{flex:1;min-width:150px;padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font-size:16px}
+.chat-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.chat-row #chat-name{flex:1 1 130px}
+.chat-row #chat-text{flex:2 1 200px}
+.chat-row input[type="text"]{min-width:0;padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font-size:16px}
 .chat-row input[disabled]{opacity:.55}
 #chat-messages{display:flex;flex-direction:column;gap:8px;max-height:320px;overflow-y:auto}
 .chat-msg{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:8px 12px}
