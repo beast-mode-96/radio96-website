@@ -31,15 +31,15 @@ test("buttons stay enabled in JS; no-token click explains and focuses token", ()
 });
 
 test("chat explains ON AIR rule; wrong token shows clear 401 message", () => {
-  assert.ok(admin.includes("Chat opens automatically with ON AIR"));
-  assert.ok(app.includes("login rejected by the backend (401)"));
-  assert.ok(admin.includes("app.js?v=20261224k"));
+  assert.ok(admin.includes("Chat opens with ON AIR."));
+  assert.ok(app.includes("Login failed. Tap Login with fingerprint."));
+  assert.ok(admin.includes("app.js?v=20261224l"));
 });
 
 test("easy fingerprint login buttons present, token is collapsed fallback", () => {
   assert.ok(admin.includes('id="admin-register"'));
   assert.ok(admin.includes('id="admin-login"'));
-  assert.ok(admin.includes("Register host fingerprint (Kamran)"));
+  assert.ok(admin.includes("Register fingerprint"));
   assert.ok(admin.includes("Login with fingerprint"));
   assert.ok(admin.includes("<details>"));
   assert.ok(app.includes("navigator.credentials.create"));
@@ -77,7 +77,7 @@ test("one-time registration: Register gone when registered, Login gone after log
   // Not registered, window closed: register stays, click explains (no dead button)
   assert.equal(ctx.registerButtonAction({ registered: false, registrationOpen: false }), "closed");
   assert.equal(ctx.registerButtonAction({ registered: false, registrationOpen: true }), "register");
-  assert.ok(app.includes("Registration opens when Noor enables it. Nothing was sent"));
+  assert.ok(app.includes("Registration is closed."));
   ctx.applyAdminAuthStatus({ registered: false, registrationOpen: false });
   assert.ok(els["admin-register"], "register visible before registration");
   // Registered: Register button removed completely, Login + toggle remain
@@ -114,5 +114,5 @@ test("own broadcaster: mic in one-button flow, no BUTT/Caster, limit 399 kept", 
   assert.ok(live.includes('id="listen-btn"'));
   assert.ok(!live.includes("caster.fm/widgets"), "Caster widget must be gone");
   assert.ok(admin.includes("admin-limit-set"), "listener-limit control kept");
-  assert.ok(live.includes("Listener limit 399"));
+  assert.ok(admin.includes("admin-limit"), "limit control kept"); assert.ok(!live.includes("Listener limit"), "limit not shown to listeners");
 });

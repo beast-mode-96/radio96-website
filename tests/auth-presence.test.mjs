@@ -13,20 +13,20 @@ test("all 8 pages carry auth nav + cache-busted assets", () => {
   for (const p of pages) {
     const html = readFileSync(join(web, p), "utf8");
     assert.ok(html.includes('id="auth-nav"'), p);
-    assert.ok(html.includes("app.js?v=20261224k"), p);
-    assert.ok(html.includes("theme.css?v=20261224k"), p);
+    assert.ok(html.includes("app.js?v=20261224l"), p);
+    assert.ok(html.includes("theme.css?v=20261224l"), p);
   }
 });
 
-test("sign up / login / logout present, honest device-profile label", () => {
-  for (const word of ["Sign up", "Login", "Logout", "Device profile only",
-    "no password, no server account", "Real 96 one-login wiring is still pending"]) {
+test("sign up / login / logout present, plain short label", () => {
+  for (const word of ["Sign up", "Login", "Logout",
+    "Just your name. Listening is free."]) {
     assert.ok(app.includes(word), word);
   }
 });
 
 test("no password stored, email never sent to backend", () => {
-  assert.ok(!/type\s*=\s*"password"/.test(app.split("Listener sign up")[1] || ""));
+  assert.ok(!/type\s*=\s*"password"/.test(app.split("function openAuthDialog")[1] || ""));
   assert.ok(!/const profile = \{[^}]*password/.test(app));
   const presenceCalls = app.match(/presencePost\([^)]*\)|presenceJoin[\s\S]{0,200}/g) || [];
   assert.ok(!JSON.stringify(presenceCalls).includes("email"));

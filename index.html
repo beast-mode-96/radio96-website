@@ -4,47 +4,38 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Home — Radio96</title>
-<meta name="description" content="Radio96: legal radio and audio, protected by 96. One login, your data stays sealed.">
-<link rel="stylesheet" href="theme.css?v=20261224k">
+<meta name="description" content="Radio96 — Kamran live, podcast and library.">
+<link rel="stylesheet" href="theme.css?v=20261224l">
 </head>
 <body data-page="home">
 <header class="nav"><div class="nav-in">
 <a class="brand" href="index.html"><img src="logo.png" alt="Radio96 logo">Radio<span>96</span></a>
-<nav class="nav-links"><a href="index.html" aria-current="page">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html">Live</a><a href="library.html">Library</a><a href="favourites.html">Favourites</a><a href="about.html">Legal audio</a></nav><span class="auth-nav" id="auth-nav"></span>
+<nav class="nav-links"><a href="index.html" aria-current="page">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html">Live</a><a href="library.html">Library</a><a href="favourites.html">Favourites</a><a href="about.html">About</a></nav><span class="auth-nav" id="auth-nav"></span>
 </div></header>
 <main class="wrap">
 <div class="hero">
 <img class="hero-logo" src="logo.png" alt="Radio96 logo">
-<h1>Legal radio. <span>Protected by 96.</span></h1>
-<p>Sign up or login with a device profile (no password) so the host knows who is listening. One 96 login for the whole ecosystem is the direction — real 96 wiring pending, never a gate for free listening. Your favourites stay on your device, sealed from us.</p>
-<a class="btn" href="stations.html">Browse stations</a>
-<div class="badges"><span class="badge">Legal audio only</span><span class="badge">One 96 login</span><span class="badge">Data sealed</span><span class="badge">Free</span></div>
+<h1>Radio<span>96</span></h1>
+<p>Kamran's Urdu podcast, live. Books to read and hear.</p>
+<a class="btn" href="live.html">Listen live</a>
+<a class="btn btn-ghost" href="library.html">Library</a>
 </div>
-<section>
-<h2>How Radio96 works</h2>
-<p class="sub">A station appears here only with licence proof on record. No proof, no stream — that rule is enforced in code, not just promised.</p>
-<div class="grid">
-<div class="card"><h3>Licence first</h3><p>Every live station carries its licence or source proof in the registry. Unverified streams are rejected automatically.</p></div>
-<div class="card"><h3>Listener login, no gate</h3><p>Sign up, login and logout use a device profile — no password, no server account, email stays on your device. The 96 ecosystem one-login is the direction; free listening never waits behind a login wall.</p></div>
-<div class="card"><h3>Your data stays yours</h3><p>Favourites and listening history stay on your device or under your key. Our server cannot read them.</p></div>
-</div>
-</section>
 <section>
 <h2>Stations</h2>
-<p class="sub">Placeholder slots only, until research confirms legal sources. Nothing here plays yet, and we will not pretend otherwise.</p>
+<p class="sub">Coming soon.</p>
 <div id="station-list"></div>
 </section>
 </main>
 <footer><div class="wrap foot">
-<span>Radio96 — legal audio only, protected by 96.</span>
-<nav><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html">Live</a><a href="library.html">Library</a><a href="favourites.html">Favourites</a><a href="about.html">Legal audio</a></nav>
+<span>Radio96</span>
+<nav><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html">Live</a><a href="library.html">Library</a><a href="favourites.html">Favourites</a><a href="about.html">About</a></nav>
 </div></footer>
 <div class="player"><div class="player-in">
-<div class="now"><b id="now-title">Nothing playing</b><small id="now-state">Pick a licensed station to listen</small></div>
+<div class="now"><b id="now-title">Nothing playing</b><small id="now-state">Choose to listen</small></div>
 <button class="btn" id="toggle" type="button" disabled>Play</button>
 <label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="0.8"></label>
 <audio id="audio" preload="none"></audio>
 </div></div>
-<script src="app.js?v=20261224k"></script>
+<script src="app.js?v=20261224l"></script>
 </body>
 </html>

@@ -4,40 +4,40 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Library — Radio96</title>
-<meta name="description" content="Radio96 library: Kamran's audio books and PDF books. Read the PDF or listen to the audio. Legal books only, protected by 96.">
-<link rel="stylesheet" href="theme.css?v=20261224k">
+<meta name="description" content="Radio96 — Kamran live, podcast and library.">
+<link rel="stylesheet" href="theme.css?v=20261224l">
 </head>
 <body data-page="library">
 <header class="nav"><div class="nav-in">
 <a class="brand" href="index.html"><img src="logo.png" alt="Radio96 logo">Radio<span>96</span></a>
-<nav class="nav-links"><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html">Live</a><a href="library.html" aria-current="page">Library</a><a href="favourites.html">Favourites</a><a href="about.html">Legal audio</a></nav><span class="auth-nav" id="auth-nav"></span>
+<nav class="nav-links"><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html">Live</a><a href="library.html" aria-current="page">Library</a><a href="favourites.html">Favourites</a><a href="about.html">About</a></nav><span class="auth-nav" id="auth-nav"></span>
 </div></header>
 <main class="wrap">
 <section>
-<h2>Library — Audio Books &amp; PDF Books</h2>
-<p class="sub">Kamran's books live here: read the PDF, or listen to the audio chapters in Kamran's own real voice. A book appears only with its licence or Kamran's recorded consent on record — no pirated books, ever. Your reading and listening progress stays on this device only.</p>
+<h2>Library</h2>
+<p class="sub">Read or listen.</p>
 <div class="search">
-<input id="library-search" type="search" placeholder="Search books, authors, language…" aria-label="Search books">
+<input id="library-search" type="search" placeholder="Search books" aria-label="Search books">
 </div>
 <div class="row filter-row" role="group" aria-label="Filter books">
 <button class="btn btn-ghost filter-btn" type="button" data-filter="all" aria-pressed="true">All</button>
-<button class="btn btn-ghost filter-btn" type="button" data-filter="audio" aria-pressed="false">Audio books</button>
-<button class="btn btn-ghost filter-btn" type="button" data-filter="pdf" aria-pressed="false">PDF books</button>
+<button class="btn btn-ghost filter-btn" type="button" data-filter="audio" aria-pressed="false">Audio</button>
+<button class="btn btn-ghost filter-btn" type="button" data-filter="pdf" aria-pressed="false">PDF</button>
 </div>
-<p class="meta" id="library-source">Loading the catalogue from the Radio96 backend…</p>
-<div id="book-list"><div class="empty">Loading the library…</div></div>
+<p class="meta" id="library-source"></p>
+<div id="book-list"><div class="empty">Loading…</div></div>
 </section>
 </main>
 <footer><div class="wrap foot">
-<span>Radio96 — legal audio only, protected by 96.</span>
-<nav><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html">Live</a><a href="library.html">Library</a><a href="favourites.html">Favourites</a><a href="about.html">Legal audio</a></nav>
+<span>Radio96</span>
+<nav><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html">Live</a><a href="library.html">Library</a><a href="favourites.html">Favourites</a><a href="about.html">About</a></nav>
 </div></footer>
 <div class="player"><div class="player-in">
-<div class="now"><b id="now-title">Nothing playing</b><small id="now-state">Pick a licensed station or episode to listen</small></div>
+<div class="now"><b id="now-title">Nothing playing</b><small id="now-state">Choose to listen</small></div>
 <button class="btn" id="toggle" type="button" disabled>Play</button>
 <label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="0.8"></label>
 <audio id="audio" preload="none"></audio>
 </div></div>
-<script src="app.js?v=20261224k"></script>
+<script src="app.js?v=20261224l"></script>
 </body>
 </html>

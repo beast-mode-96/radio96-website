@@ -4,134 +4,124 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Backend Admin — Radio96</title>
-<meta name="description" content="Radio96 backend admin. Operator only.">
-<link rel="stylesheet" href="theme.css?v=20261224k">
+<title>Admin — Radio96</title>
+<meta name="description" content="Radio96 — Kamran live, podcast and library.">
+<link rel="stylesheet" href="theme.css?v=20261224l">
 </head>
 <body data-page="admin">
 <header class="nav"><div class="nav-in">
 <a class="brand" href="index.html"><img src="logo.png" alt="Radio96 logo">Radio<span>96</span></a>
-<nav class="nav-links"><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html">Live</a><a href="library.html">Library</a><a href="favourites.html">Favourites</a><a href="about.html">Legal audio</a></nav><span class="auth-nav" id="auth-nav"></span>
+<nav class="nav-links"><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html">Live</a><a href="library.html">Library</a><a href="favourites.html">Favourites</a><a href="about.html">About</a></nav><span class="auth-nav" id="auth-nav"></span>
 </div></header>
 <main class="wrap" id="admin-root">
 <section>
-<h2>Backend Admin</h2>
-<p class="sub">Operate Radio96 from here: on air, off air, schedule, chat, listener limit, moderation and library status. Kamran's real voice only — no songs, no cloned voice. Chat opens only while ON AIR. Show window 7 PM–7 AM Pakistan time, flexible start when Kamran is free.</p>
+<h2>Kamran</h2>
 <div class="card station admin-card">
-<h3>Host login — Kamran fingerprint</h3>
-<p class="meta" id="admin-auth-status">Checking fingerprint login…</p>
+<p class="meta" id="admin-auth-status">Checking…</p>
 <div class="row" id="admin-auth-row">
-<button class="btn btn-big" id="admin-register" type="button">Register host fingerprint (Kamran)</button>
-<button class="btn btn-big" id="admin-login" type="button">Login with fingerprint (Kamran)</button>
+<button class="btn btn-big" id="admin-register" type="button">Register fingerprint</button>
+<button class="btn btn-big" id="admin-login" type="button">Login with fingerprint</button>
 </div>
-<p class="meta">Kamran: open this page on your own phone. First time tap Register host fingerprint and touch your fingerprint — after that one-time registration the Register button disappears. Then tap Login with fingerprint; after login only the ON AIR / OFF AIR button remains. No key to type. Your fingerprint never leaves your phone.</p>
-<p class="meta" id="admin-result" aria-live="polite">Loading backend state…</p>
+<p class="meta" id="admin-result" aria-live="polite"></p>
 </div>
 </section>
 <section>
 <div class="card station admin-card">
-<p class="meta" id="admin-main-status">Checking radio…</p>
+<p class="meta" id="admin-main-status">Checking…</p>
 <p class="meta" id="admin-main-listeners"></p>
 <div class="row"><button class="btn btn-big btn-toggle" id="admin-toggle" type="button">ON AIR</button></div>
-<p class="meta" id="admin-mic-status" aria-live="polite">Microphone off. Press ON AIR and tap Allow to broadcast your voice.</p>
-<p class="meta">Kamran: login with fingerprint, then press ON AIR and tap Allow for the microphone. Your voice and the chat go live together — nothing else to install or set up. Pressing ON AIR confirms your consent to broadcast this live show on Radio96 in your real voice. Keep this page open while you speak; press OFF AIR to stop microphone and chat.</p>
+<p class="meta" id="admin-mic-status" aria-live="polite">Microphone off.</p>
 </div>
 </section>
 <details>
 <summary>Settings</summary>
 <p class="meta"><button class="btn btn-ghost" id="admin-logout" type="button">Logout</button></p>
 <details>
-<summary>Backup: host token</summary>
-<p class="meta">Only if fingerprint does not work. It stays in this page's memory only — never saved on this device.</p>
-<label class="admin-label" for="admin-token">Host token</label>
-<input class="admin-input" id="admin-token" type="password" autocomplete="off" placeholder="Host token">
-<div class="row"><button class="btn btn-ghost" id="admin-token-clear" type="button">Clear token</button></div>
+<summary>Backup key</summary>
+<label class="admin-label" for="admin-token">Backup key</label>
+<input class="admin-input" id="admin-token" type="password" autocomplete="off" placeholder="Backup key">
+<div class="row"><button class="btn btn-ghost" id="admin-token-clear" type="button">Clear</button></div>
 </details>
 <section>
-<h2>Current state</h2>
+<h2>Now</h2>
 <div class="card station admin-card">
-<div id="admin-state"><div class="empty">Checking the backend…</div></div>
-<div class="row"><button class="btn" id="admin-refresh" type="button">Refresh state</button></div>
+<div id="admin-state"><div class="empty">Checking…</div></div>
+<div class="row"><button class="btn" id="admin-refresh" type="button">Refresh</button></div>
 </div>
 </section>
 <section>
-<h2>Listeners now</h2>
-<p class="sub">Signed-in listeners (device profile, display name only). Live presence only — names are not stored, and public pages show counts only. Daily capacity: 400 unique listeners per Pakistan day (Asia/Karachi reset); simultaneous room limit stays 399.</p>
+<h2>Listeners</h2>
 <div class="card station admin-card">
-<p class="meta" id="admin-listeners">Login with fingerprint, then refresh to see who is listening now.</p>
-<div class="row"><button class="btn" id="admin-listeners-refresh" type="button">Refresh listeners</button></div>
+<p class="meta" id="admin-listeners"></p>
+<div class="row"><button class="btn" id="admin-listeners-refresh" type="button">Refresh</button></div>
 </div>
 </section>
 <section>
-<h2>Go ON AIR</h2>
-<p class="sub">Host is fixed: Muhammad Kamran, real voice. Per-show broadcast consent is required — no consent, no on air.</p>
+<h2>Show</h2>
 <div class="card station admin-card">
-<label class="admin-label" for="admin-title">Show title</label>
+<label class="admin-label" for="admin-title">Title</label>
 <input class="admin-input" id="admin-title" type="text" maxlength="120" placeholder="Kamran Live — Urdu Podcast">
-<label class="admin-label" for="admin-host">Host (fixed)</label>
+<label class="admin-label" for="admin-host">Host</label>
 <input class="admin-input" id="admin-host" type="text" value="Muhammad Kamran" readonly>
-<label class="admin-label" for="admin-voice">Voice (fixed)</label>
-<input class="admin-input" id="admin-voice" type="text" value="Real voice only — clone can never go on air" readonly>
-<label class="admin-label" for="admin-start">Start (Pakistan time)</label>
+<label class="admin-label" for="admin-voice">Voice</label>
+<input class="admin-input" id="admin-voice" type="text" value="Kamran's own voice" readonly>
+<label class="admin-label" for="admin-start">Start</label>
 <input class="admin-input" id="admin-start" type="datetime-local">
-<label class="admin-label" for="admin-end">End (Pakistan time)</label>
+<label class="admin-label" for="admin-end">End</label>
 <input class="admin-input" id="admin-end" type="datetime-local">
-<label class="admin-label" for="admin-timezone">Timezone</label>
+<label class="admin-label" for="admin-timezone">Time zone</label>
 <input class="admin-input" id="admin-timezone" type="text" value="Asia/Karachi">
-<label class="admin-label" for="admin-station">Station page</label>
+<label class="admin-label" for="admin-station">Page link</label>
 <input class="admin-input" id="admin-station" type="url" value="https://beast-mode-96.github.io/radio96-website/live.html">
-<label class="admin-label" for="admin-stream">Stream URL (optional, HTTPS)</label>
+<label class="admin-label" for="admin-stream">Link (optional)</label>
 <input class="admin-input" id="admin-stream" type="url" placeholder="https://…">
-<label class="admin-check"><input id="admin-consent" type="checkbox"> Kamran gave broadcast consent for this show</label>
-<label class="admin-label" for="admin-consent-date">Consent date</label>
+<label class="admin-check"><input id="admin-consent" type="checkbox"> Kamran agreed to this show</label>
+<label class="admin-label" for="admin-consent-date">Date</label>
 <input class="admin-input" id="admin-consent-date" type="date">
-<label class="admin-label" for="admin-consent-scope">Consent scope (must name Radio96)</label>
+<label class="admin-label" for="admin-consent-scope">Agreement</label>
 <input class="admin-input" id="admin-consent-scope" type="text" value="Live broadcast on Radio96">
 <div class="row">
-<button class="btn" id="admin-onair" type="button">Go ON AIR</button>
-<button class="btn btn-ghost" id="admin-offair" type="button">Go OFF AIR</button>
+<button class="btn" id="admin-onair" type="button">ON AIR</button>
+<button class="btn btn-ghost" id="admin-offair" type="button">OFF AIR</button>
 </div>
 </div>
 </section>
 <section>
-<h2>Schedule announcement</h2>
-<p class="sub">Announce the next show with its real start time, or clear the announcement. No invented dates.</p>
+<h2>Schedule</h2>
 <div class="card station admin-card">
-<label class="admin-label" for="admin-sched-title">Show title</label>
+<label class="admin-label" for="admin-sched-title">Title</label>
 <input class="admin-input" id="admin-sched-title" type="text" maxlength="120" placeholder="Kamran Live — Urdu Podcast">
-<label class="admin-label" for="admin-sched-start">Start (Pakistan time)</label>
+<label class="admin-label" for="admin-sched-start">Start</label>
 <input class="admin-input" id="admin-sched-start" type="datetime-local">
-<label class="admin-label" for="admin-sched-end">End (Pakistan time)</label>
+<label class="admin-label" for="admin-sched-end">End</label>
 <input class="admin-input" id="admin-sched-end" type="datetime-local">
-<label class="admin-label" for="admin-sched-timezone">Timezone</label>
+<label class="admin-label" for="admin-sched-timezone">Time zone</label>
 <input class="admin-input" id="admin-sched-timezone" type="text" value="Asia/Karachi">
 <div class="row">
-<button class="btn" id="admin-sched-set" type="button">Announce schedule</button>
-<button class="btn btn-ghost" id="admin-sched-clear" type="button">Clear schedule</button>
+<button class="btn" id="admin-sched-set" type="button">Save</button>
+<button class="btn btn-ghost" id="admin-sched-clear" type="button">Clear</button>
 </div>
 </div>
 </section>
 <section>
-<h2>Live chat</h2>
+<h2>Chat</h2>
 <div class="card station admin-card">
-<p class="meta" id="admin-chat-note">Chat opens automatically with ON AIR and closes with OFF AIR. No separate chat button.</p>
+<p class="meta" id="admin-chat-note">Chat opens with ON AIR.</p>
 </div>
 </section>
 <section>
 <h2>Listener limit</h2>
-<p class="sub">Maximum listeners in the live room, 1–399. Default 399.</p>
 <div class="card station admin-card">
-<label class="admin-label" for="admin-limit">Listener limit (1–399)</label>
+<label class="admin-label" for="admin-limit">Limit (1–399)</label>
 <input class="admin-input" id="admin-limit" type="number" min="1" max="399" step="1" value="399">
-<div class="row"><button class="btn" id="admin-limit-set" type="button">Set listener limit</button></div>
+<div class="row"><button class="btn" id="admin-limit-set" type="button">Save</button></div>
 </div>
 </section>
 <section>
-<h2>Chat moderation</h2>
-<p class="sub">Mute or remove a listener by their display name, for this show only.</p>
+<h2>Chat control</h2>
 <div class="card station admin-card">
-<label class="admin-label" for="admin-mod-name">Display name</label>
-<input class="admin-input" id="admin-mod-name" type="text" maxlength="30" placeholder="Display name">
+<label class="admin-label" for="admin-mod-name">Name</label>
+<input class="admin-input" id="admin-mod-name" type="text" maxlength="30" placeholder="Name">
 <div class="row">
 <button class="btn btn-ghost" id="admin-mod-mute" type="button">Mute</button>
 <button class="btn btn-ghost" id="admin-mod-unmute" type="button">Unmute</button>
@@ -142,21 +132,21 @@
 <section>
 <h2>Library</h2>
 <div class="card station admin-card">
-<p class="meta" id="admin-library-status">Checking library status…</p>
+<p class="meta" id="admin-library-status">Checking…</p>
 </div>
 </section>
 </details>
 </main>
 <footer><div class="wrap foot">
-<span>Radio96 — legal audio only, protected by 96.</span>
-<nav><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html">Live</a><a href="library.html">Library</a><a href="favourites.html">Favourites</a><a href="about.html">Legal audio</a></nav>
+<span>Radio96</span>
+<nav><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html">Live</a><a href="library.html">Library</a><a href="favourites.html">Favourites</a><a href="about.html">About</a></nav>
 </div></footer>
 <div class="player"><div class="player-in">
-<div class="now"><b id="now-title">Nothing playing</b><small id="now-state">Pick a licensed station or episode to listen</small></div>
+<div class="now"><b id="now-title">Nothing playing</b><small id="now-state">Choose to listen</small></div>
 <button class="btn" id="toggle" type="button" disabled>Play</button>
 <label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="0.8"></label>
 <audio id="audio" preload="none"></audio>
 </div></div>
-<script src="app.js?v=20261224k"></script>
+<script src="app.js?v=20261224l"></script>
 </body>
 </html>

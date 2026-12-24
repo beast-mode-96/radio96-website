@@ -4,61 +4,56 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live — Radio96</title>
-<meta name="description" content="Radio96 live: Muhammad Kamran's Urdu podcast, live online in his own real voice. Legal audio only, protected by 96.">
-<link rel="stylesheet" href="theme.css?v=20261224k">
+<meta name="description" content="Radio96 — Kamran live, podcast and library.">
+<link rel="stylesheet" href="theme.css?v=20261224l">
 </head>
 <body data-page="live">
 <header class="nav"><div class="nav-in">
 <a class="brand" href="index.html"><img src="logo.png" alt="Radio96 logo">Radio<span>96</span></a>
-<nav class="nav-links"><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html" aria-current="page">Live</a><a href="library.html">Library</a><a href="favourites.html">Favourites</a><a href="about.html">Legal audio</a></nav><span class="auth-nav" id="auth-nav"></span>
+<nav class="nav-links"><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html" aria-current="page">Live</a><a href="library.html">Library</a><a href="favourites.html">Favourites</a><a href="about.html">About</a></nav><span class="auth-nav" id="auth-nav"></span>
 </div></header>
 <main class="wrap">
 <section>
 <h2>Kamran Live</h2>
-<p class="sub">Muhammad Kamran runs his Urdu podcast live online himself, in his own real voice. No songs, no cloned voice. This page shows ON AIR only when a real live stream is running — never a fake live state.</p>
-<div id="live-state"><div class="empty">OFF AIR — checking the live schedule…</div></div>
-<!-- Radio96 own player: Kamran's microphone voice is relayed live by the
-     Radio96 backend (no Caster/BUTT encoder). Honest OFF AIR state; the
-     Listen button connects only while the backend says ON AIR. -->
+<p class="sub">Urdu podcast, live.</p>
+<div id="live-state"><div class="empty">OFF AIR</div></div>
 <div class="card station">
 <span class="tag tag-off" id="listen-tag">OFF AIR</span>
-<h3>Radio96 Live Player</h3>
-<p class="meta" id="listen-status" aria-live="polite">Kamran is off air right now. Tap Listen live when he goes ON AIR.</p>
-<div class="row"><button class="btn btn-big" id="listen-btn" type="button">Listen (off air)</button></div>
+<h3>Listen</h3>
+<p class="meta" id="listen-status" aria-live="polite">Kamran is off air.</p>
+<div class="row"><button class="btn btn-big" id="listen-btn" type="button">Listen live</button></div>
 <audio id="listen-audio" preload="none"></audio>
-<p class="meta">Kamran broadcasts from his own browser microphone — no songs, no cloned voice. Sound runs a few seconds behind live. Listener limit 399.</p>
 </div>
 </section>
 <section>
-<h2>Live chat</h2>
-<p class="sub">Chat opens when Kamran is live. Messages are ephemeral — they are not stored. Respectful language only, no offers, no spam. The host can mute or remove anyone. Sign up or login (top of page) and your display name is filled in here; listening never needs a login.</p>
+<h2>Chat</h2>
+<p class="sub">Be kind. No offers, no spam.</p>
 <div class="card station" id="chat-panel">
 <span class="tag tag-off" id="chat-state">Chat closed</span>
-<p class="meta" id="chat-listeners">Listener limit 399</p>
+<p class="meta" id="chat-listeners"></p>
 <div id="chat-messages" aria-live="polite"><p class="meta" id="chat-empty">Chat opens when Kamran is live.</p></div>
 <div class="row chat-row">
-<input id="chat-name" type="text" maxlength="30" placeholder="Display name" autocomplete="nickname" disabled>
-<input id="chat-text" type="text" maxlength="300" placeholder="Respectful message" disabled>
+<input id="chat-name" type="text" maxlength="30" placeholder="Your name" autocomplete="nickname" disabled>
+<input id="chat-text" type="text" maxlength="300" placeholder="Message" disabled>
 <button class="btn" id="chat-send" type="button" disabled>Chat closed</button>
 </div>
 </div>
 </section>
 <section>
 <h2>Schedule</h2>
-<p class="sub">Upcoming live shows, shown only when a real schedule is set.</p>
 <div id="live-schedule"></div>
 </section>
 </main>
 <footer><div class="wrap foot">
-<span>Radio96 — legal audio only, protected by 96.</span>
-<nav><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html">Live</a><a href="library.html">Library</a><a href="favourites.html">Favourites</a><a href="about.html">Legal audio</a></nav>
+<span>Radio96</span>
+<nav><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html">Live</a><a href="library.html">Library</a><a href="favourites.html">Favourites</a><a href="about.html">About</a></nav>
 </div></footer>
 <div class="player"><div class="player-in">
-<div class="now"><b id="now-title">Nothing playing</b><small id="now-state">Pick a licensed station or episode to listen</small></div>
+<div class="now"><b id="now-title">Nothing playing</b><small id="now-state">Choose to listen</small></div>
 <button class="btn" id="toggle" type="button" disabled>Play</button>
 <label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="0.8"></label>
 <audio id="audio" preload="none"></audio>
 </div></div>
-<script src="app.js?v=20261224k"></script>
+<script src="app.js?v=20261224l"></script>
 </body>
 </html>
