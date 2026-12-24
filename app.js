@@ -318,6 +318,7 @@ let listenQueue = [];
 let listenPlaying = false;
 let listenMime = "";
 let listenOnAir = false;
+let listenTimer = null;
 function listenStatus(text) {
   const el = document.getElementById("listen-status");
   if (el) el.textContent = text;
@@ -352,6 +353,7 @@ function playNextSegment() {
 }
 function stopListening(message) {
   listenWanted = false;
+  if (listenTimer) { clearTimeout(listenTimer); listenTimer = null; }
   if (listenWs) { const ws = listenWs; listenWs = null; try { ws.close(); } catch {  } }
   listenQueue.forEach(u => URL.revokeObjectURL(u));
   listenQueue = [];
@@ -369,6 +371,12 @@ function startListening() {
   listenWanted = true;
   listenButton();
   listenStatus("Connecting…");
+  if (listenTimer) clearTimeout(listenTimer);
+  listenTimer = setTimeout(() => {
+    if (listenWanted && !listenPlaying && !listenQueue.length) {
+      stopListening("Voice not started yet. Try again soon.");
+    }
+  }, 12000);
   let ws;
   try { ws = new WebSocket(BACKEND_URL.replace("https://", "wss://") + "/listen"); }
   catch { stopListening("Please try again soon."); return; }
@@ -380,6 +388,7 @@ function startListening() {
       try { m = JSON.parse(ev.data); } catch { return; }
       if (!m) return;
       if (m.type === "live" && m.mime) {
+        if (listenTimer) { clearTimeout(listenTimer); listenTimer = null; }
         listenMime = m.mime;
         const audio = document.getElementById("listen-audio");
         if (audio && audio.canPlayType(m.mime.split(";")[0]) === "") {
@@ -395,6 +404,7 @@ function startListening() {
       return;
     }
     if (!listenWanted) return;
+    if (listenTimer) { clearTimeout(listenTimer); listenTimer = null; }
     const blob = new Blob([ev.data], { type: listenMime || "audio/webm" });
     listenQueue.push(URL.createObjectURL(blob));
     playNextSegment();
@@ -706,7 +716,16 @@ async function renderLibrary() {
 }
 
 let adminTokenMemory = "";
-let adminSessionMemory = ""; // fingerprint session, page memory only
+const ADMIN_SESSION_KEY = "radio96.admin.session";
+let adminSessionMemory = ""; // fingerprint session, this tab only (sessionStorage)
+try { adminSessionMemory = sessionStorage.getItem(ADMIN_SESSION_KEY) || ""; } catch { adminSessionMemory = ""; }
+function setAdminSession(value) {
+  adminSessionMemory = value || "";
+  try {
+    if (adminSessionMemory) sessionStorage.setItem(ADMIN_SESSION_KEY, adminSessionMemory);
+    else sessionStorage.removeItem(ADMIN_SESSION_KEY);
+  } catch { /* page memory still works */ }
+}
 let adminAuthStatusMemory = null; // last /admin/auth/status, page memory only
 let detachedAdminLoginButton = null; // removed from screen after login, kept only so Logout can restore it
 function adminAuthValue() { return adminSessionMemory || adminTokenMemory; }
@@ -766,6 +785,7 @@ async function adminPost(path, body) {
     body: JSON.stringify(body || {}),
   });
   if (!res.ok || !data || data.ok !== true) {
+    if (res.status === 401 && adminSessionMemory) { setAdminSession(""); restoreLoginButton(); }
     const detail = res.status === 401
       ? "Login failed. Tap Login with fingerprint."
       : "Please check and try again.";
@@ -787,12 +807,15 @@ function renderAdminState(state) {
   const mainStatus = document.getElementById("admin-main-status");
   const mainListeners = document.getElementById("admin-main-listeners");
   const toggleBtn = document.getElementById("admin-toggle");
-  if (mainStatus) mainStatus.textContent = state.onAir ? "● ON AIR" : "OFF AIR";
+  const voiceLive = !!(state.broadcast && state.broadcast.live);
+  if (mainStatus) mainStatus.textContent = state.onAir
+    ? (voiceLive ? "● ON AIR · Voice live" : "ON AIR · Voice off. Tap ON AIR.")
+    : "OFF AIR";
   if (mainListeners) mainListeners.textContent = "Listeners: " + (state.listenersPresent ?? 0) + " now · Today " + (state.dailyListeners ?? 0) + " / " + (state.dailyCapacity ?? 400)
     + (state.onAir ? (state.broadcast && state.broadcast.live
       ? " · Voice live · " + (state.broadcast.listeners ?? 0) + " listening"
-      : " · Voice starting") : "");
-  if (toggleBtn) toggleBtn.textContent = state.onAir ? "OFF AIR" : "ON AIR";
+      : " · Voice off") : "");
+  if (toggleBtn) toggleBtn.textContent = state.onAir && (voiceLive || micStream) ? "OFF AIR" : "ON AIR";
   const books = state.library && Array.isArray(state.library.books) ? state.library.books.length : 0;
   const sched = state.schedule
     ? (state.schedule.title || "Kamran Live") + " · " + fmtWhen(state.schedule.startsAt) + " – " + fmtWhen(state.schedule.endsAt) + " (" + (state.schedule.timezone || "") + ")"
@@ -844,7 +867,7 @@ async function adminAction(label, fn) {
     else await refreshAdminState();
     adminResult(label + " — done.");
   } catch (e) {
-    adminResult(label + " — failed. Please try again.");
+    adminResult(label + " — " + ((e && e.message) || "Please try again."));
     await refreshAdminState();
   }
 }
@@ -955,7 +978,7 @@ async function refreshAdminAuthStatus() {
 }
 function logoutFingerprint() {
   stopMic();
-  adminSessionMemory = "";
+  setAdminSession("");
   restoreLoginButton();
   adminResult("Logged out.");
   refreshAdminAuthStatus();
@@ -986,7 +1009,7 @@ async function registerFingerprint() {
         attestationObject: bytesToB64url(cred.response.attestationObject),
       },
     });
-    adminSessionMemory = data.session || "";
+    setAdminSession(data.session || "");
     removeRegisterButton(); removeLoginButton();
     adminResult("Done. Logged in.");
   } catch (e) {
@@ -1014,7 +1037,7 @@ async function loginFingerprint() {
         signature: bytesToB64url(cred.response.signature),
       },
     });
-    adminSessionMemory = data.session || "";
+    setAdminSession(data.session || "");
     removeRegisterButton(); removeLoginButton();
     adminResult("Logged in.");
   } catch (e) {
@@ -1055,36 +1078,47 @@ function micStatus(text) {
   const el = document.getElementById("admin-mic-status");
   if (el) el.textContent = text;
 }
-async function connectMicSocket() {
+async function connectMicSocket(timeoutMs = 10000) {
+  micStatus("Connecting… keep this page open.");
   const ticketData = await adminPost("/admin/broadcast/ticket", {});
   const ws = new WebSocket(BACKEND_URL.replace("https://", "wss://")
     + "/broadcast?ticket=" + encodeURIComponent(ticketData.ticket));
   micSocket = ws;
   await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("try again")), 10000);
-    ws.addEventListener("open", () => { clearTimeout(timer); resolve(); }, { once: true });
-    ws.addEventListener("error", () => { clearTimeout(timer); reject(new Error("try again")); }, { once: true });
-  });
-  ws.send(JSON.stringify({ type: "hello", mime: micMime }));
-  ws.addEventListener("message", ev => {
-    try {
-      const m = JSON.parse(ev.data);
-      if (m && m.type === "live") micStatus("● LIVE · " + (m.listeners ?? 0) + " listening");
-      if (m && m.type === "error") micStatus("Voice problem. OFF AIR, then ON AIR again.");
-    } catch {  }
-  });
-  ws.addEventListener("close", () => {
-    if (micSocket === ws) micSocket = null;
-    if (!micStopping && micStream && adminLastState && adminLastState.onAir && micReconnects < 5) {
-      micReconnects++;
-      micStatus("Reconnecting… keep this page open.");
-      setTimeout(() => {
-        if (!micStopping && micStream) {
-          connectMicSocket().then(() => { micReconnects = 0; })
-            .catch(() => micStatus("Voice stopped. OFF AIR, then ON AIR again."));
+    let settled = false;
+    const done = (fn, arg) => { if (!settled) { settled = true; clearTimeout(timer); fn(arg); } };
+    const timer = setTimeout(() => done(reject, new Error("Voice did not connect. Tap ON AIR again.")), 10000);
+    ws.addEventListener("open", () => {
+      ws.send(JSON.stringify({ type: "hello", mime: micMime }));
+    }, { once: true });
+    ws.addEventListener("message", ev => {
+      try {
+        const m = JSON.parse(ev.data);
+        if (m && m.type === "live") {
+          micStatus("● LIVE · " + (m.listeners ?? 0) + " listening");
+          done(resolve);
         }
-      }, 2000);
-    }
+        if (m && m.type === "error") {
+          micStatus("Voice problem. Tap ON AIR again.");
+          done(reject, new Error("Voice problem. Tap ON AIR again."));
+        }
+      } catch { /* ignore */ }
+    });
+    ws.addEventListener("error", () => done(reject, new Error("Voice did not connect. Tap ON AIR again.")), { once: true });
+    ws.addEventListener("close", () => {
+      if (micSocket === ws) micSocket = null;
+      if (!settled) { done(reject, new Error("Voice did not connect. Tap ON AIR again.")); return; }
+      if (!micStopping && micStream && adminLastState && adminLastState.onAir && micReconnects < 5) {
+        micReconnects++;
+        micStatus("Reconnecting… keep this page open.");
+        setTimeout(() => {
+          if (!micStopping && micStream) {
+            connectMicSocket().then(() => { micReconnects = 0; })
+              .catch(() => micStatus("Voice stopped. Tap ON AIR again."));
+          }
+        }, 2000);
+      }
+    });
   });
 }
 function recordMicSegment() {
@@ -1119,9 +1153,25 @@ async function startMic() {
     throw new Error("Please open in Chrome.");
   }
   micStatus("Tap Allow…");
-  micStream = await navigator.mediaDevices.getUserMedia({
+  const micPromise = navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
+  let micTimedOut = false;
+  micPromise.then(stream => {
+    if (micTimedOut) stream.getTracks().forEach(t => t.stop());
+  }).catch(() => { /* handled below */ });
+  try {
+    micStream = await Promise.race([
+      micPromise,
+      new Promise((_, reject) => setTimeout(() => {
+        micTimedOut = true;
+        reject(new Error("Microphone waiting. Tap Allow, then ON AIR again."));
+      }, 20000)),
+    ]);
+  } catch (e) {
+    micStatus("Microphone off. Tap Allow, then ON AIR again.");
+    throw new Error((e && e.message) || "Microphone off. Tap Allow, then ON AIR again.");
+  }
   micStopping = false;
   micReconnects = 0;
 }
@@ -1140,9 +1190,8 @@ async function startShow(payload) {
   try {
     const data = await adminPost("/admin/on-air", payload);
     renderAdminState(data);
-    await connectMicSocket();
+    await connectMicSocket(); // resolves only when server says LIVE
     recordMicSegment();
-    micStatus("Connecting… keep this page open.");
     return data;
   } catch (e) {
     try { await adminPost("/admin/off-air", {}); } catch {  }
@@ -1159,7 +1208,8 @@ async function stopShow() {
 
 async function toggleOnAir() {
   if (!requireAdminToken()) return;
-  if (adminLastState && adminLastState.onAir) {
+  const voiceLive = !!(adminLastState && adminLastState.broadcast && adminLastState.broadcast.live);
+  if (adminLastState && adminLastState.onAir && (voiceLive || micStream)) {
     if (!window.confirm("Go OFF AIR?")) return;
     return adminAction("OFF AIR", stopShow);
   }
@@ -1244,9 +1294,9 @@ function initAdmin() {
   on("admin-mod-unmute", moderate("unmute", "Unmute"));
   on("admin-mod-remove", moderate("ban", "Remove"));
   syncAdminWriteButtons();
-  refreshAdminState().then(state => adminResult(state
-    ? "Tap Login with fingerprint."
-    : "Please try again soon."));
+  refreshAdminState().then(state => adminResult(!state
+    ? "Please try again soon."
+    : adminSessionMemory ? "Logged in. Tap ON AIR." : "Tap Login with fingerprint."));
 }
 if (typeof window !== "undefined") {
   window.Radio96Admin = { buildAdminOnAirPayload, validateAdminLimit, adminWallToIso, renderAdminState, oneButtonOnAirPayload, registerButtonAction, pickMicMime };
