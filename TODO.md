@@ -7,3 +7,6 @@
 - [ ] Sign in with 96 — design note in core/docs/96-one-login.md, real wiring pending
 - [x] Podcast page (podcast.html) + episodes.json, honest empty state, 0 episodes (2026-12-24)
 - [ ] First Kamran episode intake: real recording + per-episode broadcast consent recorded
+- [x] Live page (live.html) + live.json, honest OFF AIR default, schedule empty state, 0 shows (2026-12-24)
+- [ ] First live show: real HTTPS stream + schedule + Kamran per-show consent recorded
+- [x] Live chat panel: closed OFF AIR, opens only ON AIR with backend configured, ephemeral, no fake messages (2026-12-24)

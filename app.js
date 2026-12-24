@@ -163,11 +163,178 @@ function playAudio(src, title) {
     .catch(() => { state.textContent = "Audio failed to start"; toggle.textContent = "Play"; });
 }
 
+/* Live: Kamran runs his Urdu podcast live online himself, real voice only.
+   ON AIR is shown only for a show that passes the same gate as core:
+   on-air status + HTTPS stream + schedule + recorded consent. Anything
+   else is OFF AIR, with no play button and no invented date. */
+function isOnAirShow(s) {
+  return s.status === "on-air" && s.host === "Muhammad Kamran" && s.voiceType === "real"
+    && typeof s.streamUrl === "string" && s.streamUrl.startsWith("https://")
+    && s.scheduledStart && s.scheduledEnd
+    && s.consent && s.consent.date && s.consent.scope;
+}
+function fmtWhen(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? "" : d.toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+}
+/* Live chat: opens only while Kamran is ON AIR and a chat backend is
+   configured in live.json. Ships with no backend, so it stays closed
+   honestly — no fake messages, no dead send button. Messages are
+   ephemeral: this client stores nothing, history is never loaded.
+   Display name only; 96 login stays in the background and is never a
+   gate to listen or chat. Host moderation (mute/remove) is enforced
+   by the backend; every listener can also hide a message locally. */
+let chatSocket = null;
+function chatIsOpen(onAir, chat) {
+  return Boolean(onAir) && chat && chat.enabled === true
+    && typeof chat.backendUrl === "string"
+    && (chat.backendUrl.startsWith("wss://") || chat.backendUrl.startsWith("https://"));
+}
+function addChatMessage(name, text) {
+  const host = document.getElementById("chat-messages");
+  if (!host) return;
+  document.getElementById("chat-empty")?.remove();
+  const row = document.createElement("div"); row.className = "chat-msg";
+  const b = document.createElement("b"); b.textContent = String(name || "Listener").slice(0, 30);
+  const span = document.createElement("span"); span.textContent = " " + String(text || "").slice(0, 300);
+  const hide = document.createElement("button");
+  hide.className = "btn btn-ghost"; hide.type = "button"; hide.textContent = "Hide";
+  hide.title = "Hide this message on your device";
+  hide.addEventListener("click", () => row.remove());
+  row.append(b, span, hide);
+  host.appendChild(row);
+  while (host.children.length > 100) host.firstChild.remove();
+  host.scrollTop = host.scrollHeight;
+}
+function wireChat(onAir, chat) {
+  const state = document.getElementById("chat-state");
+  const nameInput = document.getElementById("chat-name");
+  const textInput = document.getElementById("chat-text");
+  const send = document.getElementById("chat-send");
+  const empty = document.getElementById("chat-empty");
+  if (!state || !send) return;
+  if (!chatIsOpen(onAir, chat)) {
+    state.textContent = "Chat closed";
+    state.className = "tag tag-off";
+    if (empty) empty.textContent = onAir
+      ? "Chat is not set up yet. It opens here once the chat service is configured — nothing is faked in its place."
+      : "Chat opens when Kamran is live.";
+    [nameInput, textInput].forEach(el => { if (el) el.disabled = true; });
+    send.disabled = true; send.textContent = "Chat closed";
+    return;
+  }
+  state.textContent = "Chat open — live";
+  state.className = "tag tag-live";
+  if (empty) empty.textContent = "Chat is open. Messages are ephemeral and not stored. Respectful language only, no offers, no spam — the host can mute or remove anyone.";
+  [nameInput, textInput].forEach(el => { if (el) el.disabled = false; });
+  send.disabled = false; send.textContent = "Send";
+  if (chatSocket) return;
+  try { chatSocket = new WebSocket(chat.backendUrl); }
+  catch { state.textContent = "Chat unavailable"; send.disabled = true; send.textContent = "Chat closed"; return; }
+  chatSocket.addEventListener("message", ev => {
+    try { const m = JSON.parse(ev.data); if (m && m.text) addChatMessage(m.name, m.text); } catch { /* ignore non-JSON frames */ }
+  });
+  chatSocket.addEventListener("close", () => {
+    chatSocket = null;
+    state.textContent = "Chat closed"; state.className = "tag tag-off";
+    send.disabled = true; send.textContent = "Chat closed";
+    [nameInput, textInput].forEach(el => { if (el) el.disabled = true; });
+  });
+  const submit = () => {
+    const name = (nameInput.value || "").trim().slice(0, 30) || "Listener";
+    const text = (textInput.value || "").trim().slice(0, 300);
+    if (!text || !chatSocket || chatSocket.readyState !== WebSocket.OPEN) return;
+    chatSocket.send(JSON.stringify({ name, text }));
+    textInput.value = "";
+  };
+  send.addEventListener("click", submit);
+  textInput.addEventListener("keydown", ev => { if (ev.key === "Enter") submit(); });
+}
+
+async function renderLive() {
+  const stateHost = document.getElementById("live-state");
+  const schedHost = document.getElementById("live-schedule");
+  if (!stateHost && !schedHost) return;
+  let shows = [];
+  let chat = null;
+  try {
+    const res = await fetch("live.json", { cache: "no-store" });
+    if (!res.ok) throw new Error("live load failed");
+    const data = await res.json();
+    shows = data.shows || [];
+    chat = data.chat || null;
+  } catch {
+    if (stateHost) stateHost.innerHTML = '<div class="empty">OFF AIR — the live schedule could not be loaded. Nothing is faked in its place.</div>';
+    if (schedHost) schedHost.innerHTML = '<div class="empty">Schedule could not be loaded.</div>';
+    return;
+  }
+  const onAir = shows.find(isOnAirShow);
+  wireChat(onAir, chat);
+  const upcoming = shows
+    .filter(s => s.status === "scheduled" && s.scheduledStart && new Date(s.scheduledStart) > new Date())
+    .sort((a, b) => new Date(a.scheduledStart) - new Date(b.scheduledStart));
+  if (stateHost) {
+    stateHost.innerHTML = "";
+    const card = document.createElement("article");
+    card.className = "card station live-state";
+    const tag = document.createElement("span");
+    tag.className = onAir ? "tag tag-live" : "tag tag-off";
+    tag.textContent = onAir ? "● ON AIR" : "OFF AIR";
+    card.appendChild(tag);
+    const h = document.createElement("h3");
+    h.textContent = onAir ? onAir.title : "Kamran is not live right now";
+    card.appendChild(h);
+    const meta = document.createElement("p"); meta.className = "meta";
+    if (onAir) {
+      meta.textContent = ["Muhammad Kamran", "Urdu", "live until " + fmtWhen(onAir.scheduledEnd)].filter(Boolean).join(" · ");
+      card.appendChild(meta);
+      if (onAir.description) { const d = document.createElement("p"); d.textContent = onAir.description; card.appendChild(d); }
+      const row = document.createElement("div"); row.className = "row";
+      const play = document.createElement("button");
+      play.className = "btn"; play.type = "button"; play.textContent = "Listen live";
+      play.addEventListener("click", () => playAudio(onAir.streamUrl, onAir.title + " (live)"));
+      row.appendChild(play); card.appendChild(row);
+    } else {
+      meta.textContent = upcoming.length
+        ? "Next show: " + upcoming[0].title + " — " + fmtWhen(upcoming[0].scheduledStart)
+        : "Next show time will be announced here once the schedule is set.";
+      card.appendChild(meta);
+    }
+    stateHost.appendChild(card);
+  }
+  if (schedHost) {
+    schedHost.innerHTML = "";
+    const listed = shows.filter(s => s.status === "scheduled" || isOnAirShow(s))
+      .sort((a, b) => new Date(a.scheduledStart || 0) - new Date(b.scheduledStart || 0));
+    if (!listed.length) {
+      const empty = document.createElement("div"); empty.className = "empty";
+      empty.textContent = "Schedule coming soon. Live show times will appear here once Kamran's schedule is set — no date is shown until it is real.";
+      schedHost.appendChild(empty);
+    } else {
+      const grid = document.createElement("div"); grid.className = "grid";
+      listed.forEach(s => {
+        const card = document.createElement("article"); card.className = "card station";
+        const h = document.createElement("h3"); h.textContent = s.title; card.appendChild(h);
+        const meta = document.createElement("p"); meta.className = "meta";
+        meta.textContent = [fmtWhen(s.scheduledStart), s.scheduledEnd ? "to " + fmtWhen(s.scheduledEnd) : "", "Urdu"].filter(Boolean).join(" · ");
+        card.appendChild(meta);
+        const tag = document.createElement("span");
+        tag.className = isOnAirShow(s) ? "tag tag-live" : "tag";
+        tag.textContent = isOnAirShow(s) ? "● ON AIR" : "Scheduled";
+        card.appendChild(tag);
+        grid.appendChild(card);
+      });
+      schedHost.appendChild(grid);
+    }
+  }
+}
+
 async function init() {
   wirePlayer();
   const search = document.getElementById("search");
   if (search) search.addEventListener("input", renderList);
   renderEpisodes();
+  renderLive();
   if (!document.getElementById("station-list")) return;
   try {
     const res = await fetch("stations.json", { cache: "no-store" });
