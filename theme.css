@@ -1,0 +1,55 @@
+/* Radio96 — one saved theme for every page. No per-page style blocks, no inline style. */
+:root{--bg:#070d18;--panel:#0e1930;--panel2:#12233f;--text:#eef4fc;--muted:#a7b8cf;--accent:#f5a623;--accent2:#57c7ff;--border:#1e3357;--danger:#ff7a7a}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.55;padding-bottom:118px}
+a{color:var(--accent2);text-decoration:none}a:hover{text-decoration:underline}
+.nav{position:sticky;top:0;background:rgba(7,13,24,.94);border-bottom:1px solid var(--border);z-index:20}
+.nav-in{max-width:1080px;margin:0 auto;padding:14px 20px;display:flex;align-items:center;gap:18px}
+.brand{font-weight:800;font-size:20px;color:var(--text)}
+.brand span{color:var(--accent)}
+.nav-links{margin-left:auto;display:flex;gap:18px;font-size:15px;flex-wrap:wrap}
+.nav-links a[aria-current="page"]{color:var(--accent);font-weight:700}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+.hero{padding:56px 0 36px;text-align:center}
+.hero h1{font-size:clamp(32px,6vw,54px);line-height:1.12;margin:0 0 14px}
+.hero h1 span{color:var(--accent)}
+.hero p{color:var(--muted);font-size:18px;max-width:680px;margin:0 auto 26px}
+.btn{display:inline-block;background:var(--accent);color:#141414;font-weight:700;padding:12px 22px;border-radius:10px;border:0;cursor:pointer;font-size:16px}
+.btn:hover{text-decoration:none;filter:brightness(1.07)}
+.btn[disabled]{background:var(--panel2);color:var(--muted);cursor:not-allowed;filter:none}
+.btn-ghost{background:transparent;color:var(--text);border:1px solid var(--border)}
+.badges{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:24px}
+.badge{border:1px solid var(--border);border-radius:999px;padding:7px 14px;color:var(--muted);font-size:14px;background:var(--panel)}
+section{padding:36px 0}
+h2{font-size:28px;margin:0 0 8px}
+.sub{color:var(--muted);margin:0 0 22px;max-width:720px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:22px}
+.card h3{margin:0 0 8px;font-size:18px}
+.card p{color:var(--muted);margin:0}
+.search{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 20px}
+.search input[type="search"]{flex:1;min-width:220px;padding:13px 14px;border-radius:10px;border:1px solid var(--border);background:var(--panel);color:var(--text);font-size:16px}
+.station{display:flex;flex-direction:column;gap:10px}
+.station .meta{color:var(--muted);font-size:14px}
+.station .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:auto}
+.tag{display:inline-block;border:1px solid var(--border);border-radius:999px;padding:2px 10px;font-size:12px;color:var(--muted)}
+.tag-wait{color:var(--accent);border-color:var(--accent)}
+.empty{border:1px dashed var(--border);border-radius:16px;padding:28px;text-align:center;color:var(--muted)}
+.notice{border:1px solid var(--accent);border-radius:14px;padding:16px 18px;color:var(--muted);background:var(--panel)}
+.notice b{color:var(--text)}
+.player{position:fixed;left:0;right:0;bottom:0;background:rgba(14,25,48,.97);border-top:1px solid var(--border);z-index:30}
+.player-in{max-width:1080px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.player .now{min-width:180px;flex:1}
+.player .now b{display:block}
+.player .now small{color:var(--muted)}
+.player input[type="range"]{width:110px}
+footer{border-top:1px solid var(--border);color:var(--muted);padding:28px 0;font-size:14px}
+.foot{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+.foot nav{margin-left:auto;display:flex;gap:16px;flex-wrap:wrap}
+@media(max-width:640px){
+  .hero{padding:40px 0 28px}
+  .nav-in{gap:10px;padding:12px 16px}
+  .nav-links{gap:12px;font-size:14px}
+  .player input[type="range"]{width:80px}
+  body{padding-bottom:150px}
+}

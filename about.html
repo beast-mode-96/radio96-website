@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Legal audio — Radio96</title>
+<meta name="description" content="Radio96: legal radio and audio, protected by 96. One login, your data stays sealed.">
+<link rel="stylesheet" href="theme.css">
+</head>
+<body data-page="about">
+<header class="nav"><div class="nav-in">
+<a class="brand" href="index.html">Radio<span>96</span></a>
+<nav class="nav-links"><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="favourites.html">Favourites</a><a href="about.html" aria-current="page">Legal audio</a></nav>
+</div></header>
+<main class="wrap">
+<section>
+<h2>Legal audio only</h2>
+<p class="sub">Radio96 carries legal audio only. Pirated streams and unlicensed rebroadcast are never carried, at any size, for any reason.</p>
+<div class="notice"><b>Current honest status:</b> scaffold stage. Zero live stations. Placeholder slots are shown so the shape is visible; they carry no stream and cannot play.</div>
+</section>
+<section>
+<h2>The rules a station must pass</h2>
+<div class="grid">
+<div class="card"><h3>Licence proof</h3><p>Each live entry records who licensed it, under what terms, and where the proof lives. The core validator rejects any entry without it.</p></div>
+<div class="card"><h3>96 Distribution custodian</h3><p>Distributed audio assets pass through 96 Distribution as custodian between the website and the customer.</p></div>
+<div class="card"><h3>Sealed customer data</h3><p>Listening data stays on the customer device or under the customer key. The server holds nothing readable.</p></div>
+<div class="card"><h3>One 96 login</h3><p>No separate Radio96 account. The 96 login works in the background and never blocks free legal listening.</p></div>
+</div>
+</section>
+</main>
+<footer><div class="wrap foot">
+<span>Radio96 — legal audio only, protected by 96.</span>
+<nav><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="favourites.html">Favourites</a><a href="about.html">Legal audio</a></nav>
+</div></footer>
+<div class="player"><div class="player-in">
+<div class="now"><b id="now-title">Nothing playing</b><small id="now-state">Pick a licensed station to listen</small></div>
+<button class="btn" id="toggle" type="button" disabled>Play</button>
+<label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="0.8"></label>
+<audio id="audio" preload="none"></audio>
+</div></div>
+<script src="app.js"></script>
+</body>
+</html>
