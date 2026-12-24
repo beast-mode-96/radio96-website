@@ -627,7 +627,7 @@ async function renderLibrary() {
    state unknown, chat stays closed, actions report the error plainly. */
 let adminTokenMemory = "";
 let adminLastState = null;
-const ADMIN_WRITE_BUTTONS = ["admin-onair", "admin-offair", "admin-sched-set",
+const ADMIN_WRITE_BUTTONS = ["admin-listeners-refresh", "admin-onair", "admin-offair", "admin-sched-set",
   "admin-sched-clear", "admin-limit-set", "admin-mod-mute", "admin-mod-unmute",
   "admin-mod-remove"];
 function syncAdminWriteButtons() {
@@ -707,6 +707,7 @@ function renderAdminState(state) {
       ["Radio", state.onAir ? "● ON AIR" : "OFF AIR"],
       ["Chat", state.chatOpen ? "Open" : "Closed"],
       ["Listeners in chat", String(state.listenersInChat ?? 0) + " / " + state.maxListeners],
+      ["Signed-in listeners", String(state.listenersPresent ?? 0) + " / " + state.maxListeners],
       ["Listener limit", String(state.maxListeners)],
       ["Schedule", sched],
       ["Library books", String(books)],
@@ -751,6 +752,34 @@ async function adminAction(label, fn) {
     await refreshAdminState();
   }
 }
+
+async function refreshAdminListeners() {
+  const host = document.getElementById("admin-listeners");
+  if (!host) return;
+  if (!adminTokenMemory) { host.textContent = "Enter the host token, then refresh to see who is listening now."; return; }
+  try {
+    const { res, data } = await fetchJsonTimeout(BACKEND_URL + "/admin/listeners", 8000, {
+      headers: { "authorization": "Bearer " + adminTokenMemory },
+    });
+    if (!res.ok || !data || data.ok !== true) throw new Error(data && data.error ? data.error : "backend returned " + res.status);
+    host.innerHTML = "";
+    if (!data.listeners.length) {
+      host.textContent = "No signed-in listeners right now (0 / " + data.maxListeners + "). Names appear here live only and are not stored.";
+      return;
+    }
+    const list = document.createElement("ul"); list.className = "listener-list";
+    data.listeners.forEach(l => {
+      const li = document.createElement("li");
+      li.textContent = l.name + " — joined " + fmtWhen(l.joinedAt);
+      list.appendChild(li);
+    });
+    const head = document.createElement("p"); head.className = "meta";
+    head.textContent = data.listenersPresent + " signed-in listener(s) now / limit " + data.maxListeners + ". Live only, not stored.";
+    host.append(head, list);
+  } catch (e) {
+    host.textContent = "Listeners list failed: " + (e && e.message ? e.message : "backend unreachable") + ". Nothing was faked.";
+  }
+}
 function initAdmin() {
   if (!document.getElementById("admin-root")) return;
   const tokenInput = document.getElementById("admin-token");
@@ -765,6 +794,7 @@ function initAdmin() {
     adminResult("Host token cleared from this page's memory.");
   });
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener("click", fn); };
+  on("admin-listeners-refresh", refreshAdminListeners);
   on("admin-refresh", async () => {
     const state = await refreshAdminState();
     adminResult(state ? "State refreshed from the backend." : "Backend unreachable — state unknown, treated as OFF AIR, chat closed.");
@@ -834,8 +864,175 @@ if (typeof window !== "undefined") {
 }
 
 
+/* Listener sign up / login / logout — device profile, honestly labelled.
+   Bootstrap-style UI in the one theme (no heavy Bootstrap/Ionic import),
+   JS logic here. There is NO server account and NO password: the profile
+   (display name + optional email) is stored only on this device, in line
+   with the 96 one-login direction (real 96 wiring pending) and sealed
+   customer data. Email never leaves the device. While signed in, the
+   backend receives ephemeral presence only (random session id + display
+   name, heartbeat, TTL expiry, memory only, no history/log) so the host
+   can see who is listening now; public state shows the count only.
+   Logout removes presence and clears the device profile. */
+const PROFILE_KEY = "radio96.profile.v1";
+const PRESENCE_HEARTBEAT_MS = 30000;
+let presenceTimer = null;
+function listenerProfile() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PROFILE_KEY) || "null");
+    return p && typeof p.name === "string" && p.name.trim() ? p : null;
+  } catch { return null; }
+}
+function newSessionId() {
+  const a = new Uint8Array(12);
+  (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a)
+    : a.forEach((_, i) => { a[i] = Math.floor(Math.random() * 256); });
+  return "s-" + [...a].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+async function presencePost(path, body) {
+  const { res, data } = await fetchJsonTimeout(BACKEND_URL + path, 8000, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify(body), keepalive: path === "/presence/leave",
+  });
+  return { res, data };
+}
+async function presenceJoin(profile) {
+  try {
+    const { res, data } = await presencePost("/presence/join",
+      { sessionId: profile.sessionId, name: profile.name });
+    if (res.status === 403) return "full";
+    return res.ok && data && data.ok ? "ok" : "error";
+  } catch { return "error"; }
+}
+function startPresence(profile) {
+  stopPresence(false);
+  presenceJoin(profile);
+  presenceTimer = setInterval(() => {
+    if (document.hidden) return;
+    presencePost("/presence/heartbeat", { sessionId: profile.sessionId, name: profile.name })
+      .catch(() => { /* next heartbeat retries; TTL keeps it honest */ });
+  }, PRESENCE_HEARTBEAT_MS);
+}
+function stopPresence(sendLeave) {
+  if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; }
+  const p = listenerProfile();
+  if (sendLeave && p && p.sessionId) {
+    presencePost("/presence/leave", { sessionId: p.sessionId }).catch(() => {});
+  }
+}
+function renderAuthNav() {
+  const host = document.getElementById("auth-nav");
+  if (!host) return;
+  const p = listenerProfile();
+  host.innerHTML = "";
+  if (p) {
+    const who = document.createElement("span");
+    who.className = "auth-who"; who.textContent = "Hi, " + p.name;
+    const out = document.createElement("button");
+    out.className = "btn btn-ghost auth-btn"; out.type = "button"; out.textContent = "Logout";
+    out.addEventListener("click", logoutListener);
+    host.append(who, out);
+  } else {
+    const up = document.createElement("button");
+    up.className = "btn auth-btn"; up.type = "button"; up.textContent = "Sign up";
+    up.addEventListener("click", () => openAuthDialog("signup"));
+    const inBtn = document.createElement("button");
+    inBtn.className = "btn btn-ghost auth-btn"; inBtn.type = "button"; inBtn.textContent = "Login";
+    inBtn.addEventListener("click", () => openAuthDialog("login"));
+    host.append(up, inBtn);
+  }
+  const chatName = document.getElementById("chat-name");
+  if (chatName && p && !chatName.value) chatName.value = p.name;
+}
+function closeAuthDialog() { document.getElementById("auth-dialog")?.remove(); }
+function openAuthDialog(mode) {
+  closeAuthDialog();
+  const saved = listenerProfile();
+  const wrap = document.createElement("div");
+  wrap.className = "auth-overlay"; wrap.id = "auth-dialog";
+  wrap.innerHTML = "";
+  const card = document.createElement("div"); card.className = "card auth-card";
+  const h = document.createElement("h3");
+  h.textContent = mode === "signup" ? "Sign up as a listener" : "Listener login";
+  const note = document.createElement("p"); note.className = "meta";
+  note.textContent = "Device profile only — no password, no server account. Your name and optional email stay on this device; email is never sent to us. While you are signed in, the host can see your display name in the current listeners list (live only, not stored). Real 96 one-login wiring is still pending; listening never needs a login.";
+  const nameLabel = document.createElement("label");
+  nameLabel.className = "admin-label"; nameLabel.textContent = "Display name";
+  const name = document.createElement("input");
+  name.className = "form-control"; name.type = "text"; name.maxLength = 30;
+  name.placeholder = "Your name"; name.autocomplete = "nickname";
+  if (saved) name.value = saved.name;
+  const emailLabel = document.createElement("label");
+  emailLabel.className = "admin-label"; emailLabel.textContent = "Email (optional, stays on this device)";
+  const email = document.createElement("input");
+  email.className = "form-control"; email.type = "email"; email.maxLength = 120;
+  email.placeholder = "you@example.com"; email.autocomplete = "email";
+  if (saved && saved.email) email.value = saved.email;
+  const msg = document.createElement("p"); msg.className = "meta"; msg.setAttribute("aria-live", "polite");
+  const row = document.createElement("div"); row.className = "row";
+  const submit = document.createElement("button");
+  submit.className = "btn"; submit.type = "button";
+  submit.textContent = mode === "signup" ? "Sign up" : "Login";
+  submit.addEventListener("click", async () => {
+    const cleanName = name.value.trim().slice(0, 30);
+    const cleanEmail = email.value.trim().slice(0, 120);
+    if (cleanName.length < 2) { msg.textContent = "Enter a display name (at least 2 characters)."; name.focus(); return; }
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      msg.textContent = "That email does not look valid. Fix it or leave it empty — it stays on this device either way.";
+      email.focus(); return;
+    }
+    const profile = { name: cleanName, email: cleanEmail,
+      sessionId: (saved && saved.sessionId) || newSessionId(),
+      signedUpAt: (saved && saved.signedUpAt) || new Date().toISOString() };
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+    submit.disabled = true; msg.textContent = "Signing in…";
+    const joined = await presenceJoin(profile);
+    if (joined === "full") {
+      msg.textContent = "The listener room is full right now (limit 399). Your profile is saved on this device; please try again shortly.";
+      submit.disabled = false; renderAuthNav(); return;
+    }
+    startPresence(profile);
+    renderAuthNav();
+    msg.textContent = joined === "ok"
+      ? "Welcome, " + cleanName + ". You are signed in on this device."
+      : "Signed in on this device. Live presence could not reach the backend right now; it will retry automatically.";
+    setTimeout(closeAuthDialog, 900);
+  });
+  const cancel = document.createElement("button");
+  cancel.className = "btn btn-ghost"; cancel.type = "button"; cancel.textContent = "Cancel";
+  cancel.addEventListener("click", closeAuthDialog);
+  row.append(submit, cancel);
+  card.append(h, note, nameLabel, name, emailLabel, email, msg, row);
+  wrap.appendChild(card);
+  wrap.addEventListener("click", ev => { if (ev.target === wrap) closeAuthDialog(); });
+  document.body.appendChild(wrap);
+  name.focus();
+}
+function logoutListener() {
+  stopPresence(true);
+  localStorage.removeItem(PROFILE_KEY);
+  closeAuthDialog();
+  renderAuthNav();
+}
+function initAuth() {
+  renderAuthNav();
+  const p = listenerProfile();
+  if (p) startPresence(p);
+  window.addEventListener("pagehide", () => {
+    const prof = listenerProfile();
+    if (prof && prof.sessionId && navigator.sendBeacon) {
+      navigator.sendBeacon(BACKEND_URL + "/presence/leave",
+        new Blob([JSON.stringify({ sessionId: prof.sessionId })], { type: "text/plain" }));
+    }
+  });
+}
+if (typeof window !== "undefined") {
+  window.Radio96Auth = { listenerProfile, logoutListener, openAuthDialog };
+}
+
 async function init() {
   wirePlayer();
+  initAuth();
   const search = document.getElementById("search");
   if (search) search.addEventListener("input", renderList);
   renderEpisodes();

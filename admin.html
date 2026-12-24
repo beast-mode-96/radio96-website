@@ -6,12 +6,12 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Backend Admin — Radio96</title>
 <meta name="description" content="Radio96 backend admin. Operator only.">
-<link rel="stylesheet" href="theme.css?v=20261224c">
+<link rel="stylesheet" href="theme.css?v=20261224d">
 </head>
 <body data-page="admin">
 <header class="nav"><div class="nav-in">
 <a class="brand" href="index.html">Radio<span>96</span></a>
-<nav class="nav-links"><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html">Live</a><a href="library.html">Library</a><a href="favourites.html">Favourites</a><a href="about.html">Legal audio</a></nav>
+<nav class="nav-links"><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="live.html">Live</a><a href="library.html">Library</a><a href="favourites.html">Favourites</a><a href="about.html">Legal audio</a></nav><span class="auth-nav" id="auth-nav"></span>
 </div></header>
 <main class="wrap" id="admin-root">
 <section>
@@ -30,6 +30,14 @@
 <div class="card station admin-card">
 <div id="admin-state"><div class="empty">Checking the backend…</div></div>
 <div class="row"><button class="btn" id="admin-refresh" type="button">Refresh state</button></div>
+</div>
+</section>
+<section>
+<h2>Listeners now</h2>
+<p class="sub">Signed-in listeners (device profile, display name only). Live presence only — names are not stored, and public pages show the count only.</p>
+<div class="card station admin-card">
+<p class="meta" id="admin-listeners">Enter the host token, then refresh to see who is listening now.</p>
+<div class="row"><button class="btn" id="admin-listeners-refresh" type="button" disabled>Refresh listeners</button></div>
 </div>
 </section>
 <section>
@@ -130,6 +138,6 @@
 <label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="0.8"></label>
 <audio id="audio" preload="none"></audio>
 </div></div>
-<script src="app.js?v=20261224c"></script>
+<script src="app.js?v=20261224d"></script>
 </body>
 </html>
