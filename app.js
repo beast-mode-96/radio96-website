@@ -708,6 +708,7 @@ function renderAdminState(state) {
       ["Chat", state.chatOpen ? "Open" : "Closed"],
       ["Listeners in chat", String(state.listenersInChat ?? 0) + " / " + state.maxListeners],
       ["Signed-in listeners", String(state.listenersPresent ?? 0) + " / " + state.maxListeners],
+      ["Today (Pakistan day)", String(state.dailyListeners ?? 0) + " / " + (state.dailyCapacity ?? 400)],
       ["Listener limit", String(state.maxListeners)],
       ["Schedule", sched],
       ["Library books", String(books)],
@@ -764,7 +765,7 @@ async function refreshAdminListeners() {
     if (!res.ok || !data || data.ok !== true) throw new Error(data && data.error ? data.error : "backend returned " + res.status);
     host.innerHTML = "";
     if (!data.listeners.length) {
-      host.textContent = "No signed-in listeners right now (0 / " + data.maxListeners + "). Names appear here live only and are not stored.";
+      host.textContent = "No signed-in listeners right now (0 / " + data.maxListeners + "). Today: " + (data.dailyListeners ?? 0) + " / " + (data.dailyCapacity ?? 400) + " unique listeners (" + (data.dailyDate || "") + ", Asia/Karachi). Names appear here live only and are not stored.";
       return;
     }
     const list = document.createElement("ul"); list.className = "listener-list";
@@ -774,7 +775,7 @@ async function refreshAdminListeners() {
       list.appendChild(li);
     });
     const head = document.createElement("p"); head.className = "meta";
-    head.textContent = data.listenersPresent + " signed-in listener(s) now / limit " + data.maxListeners + ". Live only, not stored.";
+    head.textContent = data.listenersPresent + " signed-in listener(s) now / limit " + data.maxListeners + ". Today: " + (data.dailyListeners ?? 0) + " / " + (data.dailyCapacity ?? 400) + " unique listeners (" + (data.dailyDate || "") + ", Asia/Karachi). Live only, not stored.";
     host.append(head, list);
   } catch (e) {
     host.textContent = "Listeners list failed: " + (e && e.message ? e.message : "backend unreachable") + ". Nothing was faked.";
@@ -900,7 +901,7 @@ async function presenceJoin(profile) {
   try {
     const { res, data } = await presencePost("/presence/join",
       { sessionId: profile.sessionId, name: profile.name });
-    if (res.status === 403) return "full";
+    if (res.status === 403) return data && data.code === "daily-full" ? "daily-full" : "full";
     return res.ok && data && data.ok ? "ok" : "error";
   } catch { return "error"; }
 }
@@ -987,8 +988,10 @@ function openAuthDialog(mode) {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
     submit.disabled = true; msg.textContent = "Signing in…";
     const joined = await presenceJoin(profile);
-    if (joined === "full") {
-      msg.textContent = "The listener room is full right now (limit 399). Your profile is saved on this device; please try again shortly.";
+    if (joined === "full" || joined === "daily-full") {
+      msg.textContent = joined === "daily-full"
+        ? "Today's listener capacity is full (400 listeners per day). Your profile is saved on this device; please come back tomorrow."
+        : "The listener room is full right now (limit 399). Your profile is saved on this device; please try again shortly.";
       submit.disabled = false; renderAuthNav(); return;
     }
     startPresence(profile);
