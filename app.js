@@ -1,5 +1,5 @@
 "use strict";
-/* Radio96 shared app: station list, search, device-local favourites, player.
+/* Radio96 shared app: station list, podcast episodes, search, device-local favourites, player.
    Customer data sealed: favourites live only in this browser (localStorage).
    Nothing about listening is sent to any server by this code. */
 const FAV_KEY = "radio96.favourites.v1";
@@ -99,10 +99,75 @@ function wirePlayer() {
   audio.addEventListener("error", () => { if (currentId) state.textContent = "Stream error"; });
 }
 
+
+/* Podcast: Kamran's Urdu podcast, his real voice only. An episode is playable
+   only when published with recorded broadcast consent — same gate as core. */
+function isPlayableEpisode(e) {
+  return e.status === "published" && typeof e.audioFile === "string" && e.audioFile.length > 0
+    && e.consent && e.consent.date && e.consent.scope && e.voiceType === "real";
+}
+function episodeCard(e) {
+  const card = document.createElement("article");
+  card.className = "card station";
+  const h = document.createElement("h3"); h.textContent = e.title; card.appendChild(h);
+  const meta = document.createElement("p"); meta.className = "meta";
+  const mins = e.durationSeconds ? Math.round(e.durationSeconds / 60) + " min" : "";
+  meta.textContent = [e.date, mins, "Urdu"].filter(Boolean).join(" · ");
+  card.appendChild(meta);
+  if (e.description) { const d = document.createElement("p"); d.textContent = e.description; card.appendChild(d); }
+  const row = document.createElement("div"); row.className = "row";
+  const play = document.createElement("button");
+  play.className = "btn"; play.type = "button";
+  if (isPlayableEpisode(e)) {
+    play.textContent = "Play episode";
+    play.addEventListener("click", () => playAudio(e.audioFile, e.title));
+  } else { play.textContent = "Not published yet"; play.disabled = true; }
+  row.appendChild(play); card.appendChild(row);
+  return card;
+}
+async function renderEpisodes() {
+  const host = document.getElementById("episode-list");
+  if (!host) return;
+  let episodes = [];
+  try {
+    const res = await fetch("episodes.json", { cache: "no-store" });
+    if (!res.ok) throw new Error("episodes load failed");
+    episodes = (await res.json()).episodes || [];
+  } catch {
+    host.innerHTML = '<div class="empty">Episode list could not be loaded. Nothing is faked in its place.</div>';
+    return;
+  }
+  const published = episodes.filter(isPlayableEpisode);
+  host.innerHTML = "";
+  if (!published.length) {
+    const empty = document.createElement("div"); empty.className = "empty";
+    empty.textContent = "First episode coming soon. Kamran is recording it himself — it will appear here once his broadcast consent for the episode is recorded.";
+    host.appendChild(empty); return;
+  }
+  const grid = document.createElement("div"); grid.className = "grid";
+  published.forEach(e => grid.appendChild(episodeCard(e)));
+  host.appendChild(grid);
+}
+function playAudio(src, title) {
+  const audio = document.getElementById("audio");
+  const now = document.getElementById("now-title");
+  const state = document.getElementById("now-state");
+  const toggle = document.getElementById("toggle");
+  if (!audio) return;
+  currentId = title;
+  audio.src = src;
+  now.textContent = title;
+  state.textContent = "Loading…";
+  toggle.disabled = false;
+  audio.play().then(() => { state.textContent = "Playing"; toggle.textContent = "Pause"; })
+    .catch(() => { state.textContent = "Audio failed to start"; toggle.textContent = "Play"; });
+}
+
 async function init() {
   wirePlayer();
   const search = document.getElementById("search");
   if (search) search.addEventListener("input", renderList);
+  renderEpisodes();
   if (!document.getElementById("station-list")) return;
   try {
     const res = await fetch("stations.json", { cache: "no-store" });

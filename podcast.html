@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Podcast — Radio96</title>
+<meta name="description" content="Radio96 podcast: Muhammad Kamran's Urdu podcast, recorded by Kamran himself. Legal audio only, protected by 96.">
+<link rel="stylesheet" href="theme.css">
+</head>
+<body data-page="podcast">
+<header class="nav"><div class="nav-in">
+<a class="brand" href="index.html">Radio<span>96</span></a>
+<nav class="nav-links"><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html" aria-current="page">Podcast</a><a href="favourites.html">Favourites</a><a href="about.html">Legal audio</a></nav>
+</div></header>
+<main class="wrap">
+<section>
+<h2>Kamran's Urdu Podcast</h2>
+<p class="sub">Muhammad Kamran records every episode himself, in his own real voice. No songs, no cloned voice — an episode appears here only after Kamran's broadcast consent for that episode is recorded.</p>
+<div id="episode-list"></div>
+</section>
+</main>
+<footer><div class="wrap foot">
+<span>Radio96 — legal audio only, protected by 96.</span>
+<nav><a href="index.html">Home</a><a href="stations.html">Stations</a><a href="podcast.html">Podcast</a><a href="favourites.html">Favourites</a><a href="about.html">Legal audio</a></nav>
+</div></footer>
+<div class="player"><div class="player-in">
+<div class="now"><b id="now-title">Nothing playing</b><small id="now-state">Pick a licensed station or episode to listen</small></div>
+<button class="btn" id="toggle" type="button" disabled>Play</button>
+<label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="0.8"></label>
+<audio id="audio" preload="none"></audio>
+</div></div>
+<script src="app.js"></script>
+</body>
+</html>
