@@ -1,0 +1,33 @@
+Radio96 — Public Package Licence
+
+Copyright (c) 2026 Sultan Ramzan / MSR 4096. All rights reserved
+except as granted below.
+
+This licence covers only this public package (the client, examples,
+tests and documents in this folder). The protection core, formulas,
+private backend code and customer data are not included, not licensed,
+and never published.
+
+Tiers
+-----
+1. Personal — FREE. One person may use, copy and modify this package
+   for their own personal, non-commercial use.
+2. Company — USD 499 per month. A company or organisation using this
+   package in a product, service or internal system needs a paid
+   Company licence before production use.
+3. Enterprise — from USD 4,999 per month. Large-scale, regulated,
+   white-label, resale or support-backed use needs an Enterprise
+   licence agreed in writing.
+
+Rules for every tier
+--------------------
+- Keep this licence and the honest-status notes with any copy.
+- Do not claim production readiness, security certification, or a
+  stronger quantum claim than the documents state. The server reports
+  productionReady: false until the stated tests and reviews pass.
+- Customer data stays with the customer, sealed on their device.
+  Never send readable customer content through this client.
+- No warranty. This package is provided "as is"; use at your own risk
+  until a production release is announced.
+
+For Company or Enterprise licensing, contact ceo@msr4096.com.
