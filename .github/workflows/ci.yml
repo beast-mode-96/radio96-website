@@ -9,7 +9,7 @@ jobs:
         run: |
           fail=0
           for page in *.html; do
-            grep -q 'href="theme.css"' "$page" || { echo "$page: theme.css not linked"; fail=1; }
+            grep -Eq 'href="theme\.css(\?[A-Za-z0-9._=&-]+)?"' "$page" || { echo "$page: theme.css not linked"; fail=1; }
             grep -qi '<style' "$page" && { echo "$page: style block found"; fail=1; }
             grep -q ' style=' "$page" && { echo "$page: inline style found"; fail=1; }
             grep -q 'class="nav"' "$page" || { echo "$page: navbar missing"; fail=1; }
