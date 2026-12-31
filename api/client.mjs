@@ -56,7 +56,7 @@ function cleanId(v, code) {
 }
 function cleanTarget(v) {
   const t = String(v || "item");
-  if (!t || t.length > 128 || /[\s\u0000-\u001f]/.test(t)) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(t) || t.includes('|')) {
     throw new ClientError("bad_target");
   }
   return t;
@@ -64,6 +64,7 @@ function cleanTarget(v) {
 
 export async function actionDigest(action, target, username) {
   const act = cleanId(action, "bad_action");
+  if (!ALLOWED_ACTIONS.includes(act)) throw new ClientError("bad_action");
   const t = cleanTarget(target);
   const u = cleanUsername(username);
   const buf = await crypto.subtle.digest(
