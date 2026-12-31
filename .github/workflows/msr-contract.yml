@@ -12,3 +12,4 @@ jobs:
           node-version: 22
       - run: node api/test_client.mjs
       - run: node --test api/msr-integration.test.mjs
+      - run: node --test api/admin-enrollment.test.mjs
