@@ -967,7 +967,10 @@ function applyAdminAuthStatus(data) {
   return registerButtonAction(data);
 }
 async function fetchAdminAuthStatus() {
-  const { res, data } = await fetchJsonTimeout(BACKEND_URL + "/admin/auth/status", 8000);
+  const headers = {};
+  const authorization = adminAuthValue().trim();
+  if (authorization) headers.authorization = "Bearer " + authorization;
+  const { res, data } = await fetchJsonTimeout(BACKEND_URL + "/admin/auth/status", 8000, { headers, redirect: "error" });
   if (!res.ok || !data || data.ok !== true) throw new Error("try again");
   applyAdminAuthStatus(data);
   return data;
@@ -987,7 +990,7 @@ async function refreshAdminAuthStatus() {
         ? "Tap Login with fingerprint."
         : data.registrationOpen
           ? "Tap Register fingerprint."
-          : "Registration is closed.";
+          : "First registration requires the backup key in Settings, then tap Register fingerprint.";
   } catch {
     el.textContent = "Please try again soon.";
   }
@@ -1005,7 +1008,7 @@ async function registerFingerprint() {
     const status = await fetchAdminAuthStatus();
     const action = registerButtonAction(status);
     if (action === "gone") return adminResult("Tap Login with fingerprint.");
-    if (action === "closed") return adminResult("Registration is closed.");
+    if (action === "closed") return adminResult("Enter a valid backup key in Settings, then try again.");
     adminResult("Touch your fingerprint…");
     const o = await adminAuthPost("/admin/auth/register/options", {});
     const cred = await navigator.credentials.create({ publicKey: {
