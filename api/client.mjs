@@ -1,3 +1,4 @@
+import { createMsrIntegration, ALLOWED_ACTIONS } from "./msr-integration.mjs";
 // Radio96 — public single-person core/API client.
 // Public contract only: the protection core, formulas and customer
 // data are private and are never included or sent by this client.
@@ -79,13 +80,13 @@ export function createClient({
 } = {}) {
   const user = cleanUsername(username);
   const base = String(baseUrl || "").replace(/\/$/, "");
-  if (!/^https:\/\//.test(base)) throw new ClientError("bad_base_url");
+  if (base !== "https://msr4096.com") throw new ClientError("bad_base_url");
 
   async function call(method, path, body) {
     let res;
     try {
       res = await fetchImpl(base + path, {
-        method,
+        method, redirect: "error", cache: "no-store",
         headers: { "Content-Type": "application/json" },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
@@ -98,7 +99,9 @@ export function createClient({
     return json;
   }
 
+  const msr = createMsrIntegration({username:user,fetchImpl});
   return Object.freeze({
+    msr,
     product: PRODUCT, tier: TIER, productionReady: PRODUCTION_READY,
     oneLogin: "One 96 login for every app.",
 
@@ -116,24 +119,7 @@ export function createClient({
     // Fresh approval for exactly one important action in this product.
     // gateToken comes from the device confirmation flow (single-use).
     async freshApproval({ action, target, gateToken } = {}) {
-      const act = cleanId(action, "bad_action");
-      const t = cleanTarget(target);
-      const digest = await actionDigest(act, t, user);
-      if (!DIGEST_RE.test(digest)) throw new ClientError("bad_digest");
-      if (typeof gateToken !== "string" || !gateToken) {
-        throw new ClientError("missing_gate_token");
-      }
-      const res = await call("POST", "/api/approval/app-approve", {
-        username: user, app: PRODUCT.id, action: act, target: t,
-        digest, gateToken,
-      });
-      if (res.approved !== true || res.app !== PRODUCT.id ||
-          res.action !== act || res.digest !== digest ||
-          res.approver !== user ||
-          typeof res.approval_token !== "string" || !res.approval_token) {
-        throw new ClientError("approval_mismatch");
-      }
-      return res;
+      return msr.requestApproval({action,target,gateToken});
     },
   });
 }

@@ -35,7 +35,7 @@ const good = createClient({ username: "test-user", fetchImpl: mockFetch(
     const b = JSON.parse(opts.body);
     return { status: 200, body: { approved: true, app: b.app,
       action: b.action, digest: b.digest, approver: b.username,
-      approval_token: "mock-token" } };
+      approval_token: "mock-token", deviceBound: true, expires_in:120 } };
   }) });
 const check = await good.selfCheck();
 ok("selfCheck reports productionReady false",
