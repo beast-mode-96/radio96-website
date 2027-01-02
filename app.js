@@ -1008,7 +1008,7 @@ async function registerFingerprint() {
     const status = await fetchAdminAuthStatus();
     const action = registerButtonAction(status);
     if (action === "gone") return adminResult("Tap Login with fingerprint.");
-    if (action === "closed") return adminResult("Enter a valid backup key in Settings, then try again.");
+    if (action === "closed") return adminResult("Registration is closed. Enter a valid backup key in Settings, then try again.");
     adminResult("Touch your fingerprint…");
     const o = await adminAuthPost("/admin/auth/register/options", {});
     const cred = await navigator.credentials.create({ publicKey: {
